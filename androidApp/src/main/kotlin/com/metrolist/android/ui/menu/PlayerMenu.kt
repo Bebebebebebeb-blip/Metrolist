@@ -58,6 +58,9 @@ import androidx.compose.ui.unit.dp
 import com.metrolist.android.LocalListenTogetherManager
 import com.metrolist.android.LocalPlaylistAdder
 import com.metrolist.android.listentogether.AndroidListenTogetherManager
+import com.metrolist.android.playback.AliceErrorKind
+import com.metrolist.android.playback.AliceHandoffPhase
+import com.metrolist.android.playback.AliceHandoffState
 import com.metrolist.android.playback.AudioCacheManager
 import com.metrolist.android.playback.LocalPlayerConnection
 import com.metrolist.android.playback.SongDownloadManager
@@ -67,6 +70,16 @@ import com.metrolist.android.ui.download.rememberDownloadPermissionGate
 import com.metrolist.shared.db.MusicDatabase
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.action_download
+import com.metrolist.shared.generated.resources.alice_station_error_conflict
+import com.metrolist.shared.generated.resources.alice_station_error_no_media
+import com.metrolist.shared.generated.resources.alice_station_error_timeout
+import com.metrolist.shared.generated.resources.alice_station_error_unknown
+import com.metrolist.shared.generated.resources.alice_station_error_unreachable
+import com.metrolist.shared.generated.resources.alice_station_play
+import com.metrolist.shared.generated.resources.alice_station_playing
+import com.metrolist.shared.generated.resources.alice_station_return
+import com.metrolist.shared.generated.resources.alice_station_returning
+import com.metrolist.shared.generated.resources.alice_station_transferring
 import com.metrolist.shared.generated.resources.back
 import com.metrolist.shared.generated.resources.blocked_artists_count
 import com.metrolist.shared.generated.resources.could_not_queue_download
@@ -187,6 +200,22 @@ fun PlayerMenu(
     val systemEqualizerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {}
     val playerConnection = LocalPlayerConnection.current
     val currentPlaybackResource by playerConnection?.currentPlaybackResource?.collectAsState() ?: remember { mutableStateOf(null) }
+    val aliceState by playerConnection?.aliceState?.collectAsState() ?: remember { mutableStateOf(AliceHandoffState()) }
+    val aliceErrorText =
+        when (aliceState.error) {
+            AliceErrorKind.NO_MEDIA -> stringResource(Res.string.alice_station_error_no_media)
+            AliceErrorKind.UNREACHABLE -> stringResource(Res.string.alice_station_error_unreachable)
+            AliceErrorKind.TIMEOUT -> stringResource(Res.string.alice_station_error_timeout)
+            AliceErrorKind.CONFLICT -> stringResource(Res.string.alice_station_error_conflict)
+            AliceErrorKind.UNKNOWN -> stringResource(Res.string.alice_station_error_unknown)
+            null -> null
+        }
+    LaunchedEffect(aliceState.error) {
+        if (aliceState.error != null) {
+            Toast.makeText(context, aliceErrorText.orEmpty(), Toast.LENGTH_LONG).show()
+            playerConnection?.clearAliceHandoffError()
+        }
+    }
 
     val addToPlaylist = LocalPlaylistAdder.current
     val isTv = LocalIsTv.current
@@ -556,6 +585,43 @@ fun PlayerMenu(
                                             )?.let(::add)
                                         },
                                 )
+                            }
+
+                            if (Settings.shared.aliceStationHost.isNotBlank() && !isGuest) {
+                                val onAlice = aliceState.phase == AliceHandoffPhase.ON_ALICE
+                                val returning = aliceState.phase == AliceHandoffPhase.TO_PHONE
+                                item {
+                                    PlayerMenuActionGroup(
+                                        actions =
+                                            listOf(
+                                                PlayerMenuAction(
+                                                    icon = MetrolistIcons.Filled.SpeakerArrow,
+                                                    title =
+                                                        stringResource(
+                                                            if (onAlice || returning) {
+                                                                Res.string.alice_station_return
+                                                            } else {
+                                                                Res.string.alice_station_play
+                                                            },
+                                                        ),
+                                                    description =
+                                                        when (aliceState.phase) {
+                                                            AliceHandoffPhase.TO_ALICE -> stringResource(Res.string.alice_station_transferring)
+                                                            AliceHandoffPhase.TO_PHONE -> stringResource(Res.string.alice_station_returning)
+                                                            AliceHandoffPhase.ON_ALICE -> stringResource(Res.string.alice_station_playing)
+                                                            AliceHandoffPhase.IDLE -> null
+                                                        },
+                                                    selected = onAlice,
+                                                    isLoading = aliceState.isTransferring,
+                                                    enabled = !aliceState.isTransferring,
+                                                    onClick = {
+                                                        onDismiss()
+                                                        playerConnection?.toggleAliceHandoff()
+                                                    },
+                                                ),
+                                            ),
+                                    )
+                                }
                             }
 
                             if (Settings.shared.listenTogetherEnabled) {

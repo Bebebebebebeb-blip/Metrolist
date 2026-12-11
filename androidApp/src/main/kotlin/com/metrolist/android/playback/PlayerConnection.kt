@@ -346,6 +346,9 @@ class PlayerConnection(
     private val _castState = MutableStateFlow(CastState())
     override val castState: StateFlow<CastState> = _castState.asStateFlow()
 
+    private val _aliceState = MutableStateFlow(AliceHandoffState())
+    val aliceState: StateFlow<AliceHandoffState> = _aliceState.asStateFlow()
+
     val videoPlayer: Player?
         get() = musicService?.media3Player
 
@@ -667,6 +670,9 @@ class PlayerConnection(
                     updateProgress()
                 }
             }
+        }
+        scope.launch {
+            service.aliceSession.state.collect { _aliceState.value = it }
         }
         scope.launch {
             player.queueState.collect { _queueState.value = it }
@@ -1254,6 +1260,15 @@ class PlayerConnection(
     override fun castTo(device: CastDevice) {
         if (deferUntilConnected { castTo(device) }) return
         musicService?.castTo(device)
+    }
+
+    fun toggleAliceHandoff() {
+        if (deferUntilConnected { toggleAliceHandoff() }) return
+        musicService?.toggleAliceHandoff()
+    }
+
+    fun clearAliceHandoffError() {
+        musicService?.clearAliceError()
     }
 
     override fun disconnectCast() {

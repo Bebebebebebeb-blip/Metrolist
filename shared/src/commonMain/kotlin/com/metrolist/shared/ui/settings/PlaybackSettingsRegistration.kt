@@ -82,6 +82,17 @@ internal fun SettingsUiRegistryBuilder.registerPlaybackSettings(host: SharedSett
             }
         }
 
+        if (host.platform == SettingsPlatform.ANDROID) {
+            group("aliceStation", stringResource(Res.string.alice_station_settings_title)) {
+                text(
+                    id = "aliceStationHost",
+                    title = stringResource(Res.string.alice_station_address_title),
+                    description = stringResource(Res.string.alice_station_address_description),
+                    value = settings.aliceStationHost,
+                ) { settings.aliceStationHost = it.trim() }
+            }
+        }
+
         group("audio", stringResource(Res.string.general)) {
             choice(
                 id = "audioQuality",

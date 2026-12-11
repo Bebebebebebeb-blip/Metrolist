@@ -215,6 +215,7 @@ import java.net.URI
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
@@ -359,6 +360,7 @@ class MusicService :
     lateinit var castManager: JvmCastManager
         private set
     private val castSelectionGeneration = AtomicLong(0L)
+    internal val aliceSession = AliceStationSession()
     private var castWakeLock: PowerManager.WakeLock? = null
     private var castWifiLock: WifiManager.WifiLock? = null
     var media3Player: Player? = null
@@ -1201,6 +1203,156 @@ class MusicService :
                 if (!handedOff) resource?.discardCastTemporaryFile()
             }
         }
+    }
+
+    fun toggleAliceHandoff() {
+        val current = aliceSession.state.value
+        when (current.phase) {
+            AliceHandoffPhase.ON_ALICE -> {
+                if (player.currentSong.value?.id == current.videoId) {
+                    returnFromAlice()
+                } else {
+                    // The local track changed while the station kept playing the old one.
+                    aliceSession.generation.incrementAndGet()
+                    aliceSession.setState(AliceHandoffState())
+                    serviceScope.launch {
+                        runCatching {
+                            AliceStationClient.fromSetting(Settings.shared.aliceStationHost).stop()
+                        }
+                    }
+                    transferToAlice()
+                }
+            }
+            AliceHandoffPhase.IDLE -> transferToAlice()
+            else -> Unit
+        }
+    }
+
+    fun clearAliceError() = aliceSession.clearError()
+
+    private fun canStartAlice(): Boolean {
+        if (Settings.shared.aliceStationHost.isBlank()) {
+            aliceSession.setError(AliceErrorKind.UNREACHABLE)
+            return false
+        }
+        val sync = AndroidDeviceConnect.manager.remote
+        if (castManager.state.value.isConnected || sync.isActive || AndroidListenTogetherManager.isGuestPlaybackLocked) {
+            aliceSession.setError(AliceErrorKind.CONFLICT)
+            return false
+        }
+        return true
+    }
+
+    private fun transferToAlice() {
+        if (aliceSession.state.value.phase != AliceHandoffPhase.IDLE) return
+        if (!canStartAlice()) return
+        val song = player.currentSong.value
+        if (song == null) {
+            aliceSession.setError(AliceErrorKind.NO_MEDIA)
+            return
+        }
+        if (song.isLive) {
+            aliceSession.setError(AliceErrorKind.CONFLICT)
+            return
+        }
+        val generation = aliceSession.generation.incrementAndGet()
+        val wasPlaying = player.isPlaying.value
+        aliceSession.setState(AliceHandoffState(AliceHandoffPhase.TO_ALICE, song.id))
+        serviceScope.launch {
+            var pausedLocally = false
+            var pausePositionMs = 0L
+            try {
+                val client = AliceStationClient.fromSetting(Settings.shared.aliceStationHost)
+                client.play("https://music.youtube.com/watch?v=${song.id}")
+                if (!aliceSession.isCurrent(generation)) return@launch
+                pausePositionMs = player.getRealtimePositionMs()
+                val pausedAtMs = SystemClock.elapsedRealtime()
+                if (wasPlaying) {
+                    player.pause()
+                    pausedLocally = true
+                }
+                val started = client.awaitAlicePlaying(aliceSession, generation)
+                if (!aliceSession.isCurrent(generation)) return@launch
+                val targetMs =
+                    (
+                        pausePositionMs +
+                            if (wasPlaying) SystemClock.elapsedRealtime() - pausedAtMs else 0L
+                    ).coerceAtLeast(0L)
+                val driftMs = targetMs - started.positionMs
+                if (driftMs > 1_200L || driftMs < -1_200L) {
+                    client.seek(targetMs)
+                }
+                if (wasPlaying && started.state != "playing") {
+                    client.resume()
+                } else if (!wasPlaying && started.state == "playing") {
+                    client.pause()
+                }
+                if (!aliceSession.isCurrent(generation)) return@launch
+                aliceSession.setState(AliceHandoffState(AliceHandoffPhase.ON_ALICE, song.id))
+            } catch (e: AliceStationException) {
+                if (pausedLocally) rollbackAliceTransfer(pausePositionMs, wasPlaying)
+                if (aliceSession.isCurrent(generation)) aliceSession.setError(e.kind)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (pausedLocally) rollbackAliceTransfer(pausePositionMs, wasPlaying)
+                if (aliceSession.isCurrent(generation)) aliceSession.setError(AliceErrorKind.UNKNOWN)
+            }
+        }
+    }
+
+    private fun returnFromAlice() {
+        if (aliceSession.state.value.phase != AliceHandoffPhase.ON_ALICE) return
+        val generation = aliceSession.generation.incrementAndGet()
+        aliceSession.setState(aliceSession.state.value.copy(phase = AliceHandoffPhase.TO_PHONE, error = null))
+        serviceScope.launch {
+            val client = AliceStationClient.fromSetting(Settings.shared.aliceStationHost)
+            try {
+                val status = client.status()
+                val stationPlaying = status.state == "playing"
+                client.pause()
+                if (!aliceSession.isCurrent(generation)) return@launch
+                player.seekTo(status.positionMs.coerceAtLeast(0L), PlaybackSeekSource("alice_handoff", mapOf("reason" to "return")))
+                if (stationPlaying) player.resume() else player.pause()
+                if (!aliceSession.isCurrent(generation)) return@launch
+                aliceSession.setState(AliceHandoffState())
+            } catch (e: AliceStationException) {
+                runCatching { client.resume() }
+                if (aliceSession.isCurrent(generation)) aliceSession.setError(e.kind)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                runCatching { client.resume() }
+                if (aliceSession.isCurrent(generation)) aliceSession.setError(AliceErrorKind.UNKNOWN)
+            }
+        }
+    }
+
+    private fun rollbackAliceTransfer(
+        positionMs: Long,
+        resumePlayback: Boolean,
+    ) {
+        player.seekTo(positionMs.coerceAtLeast(0L), PlaybackSeekSource("alice_handoff", mapOf("reason" to "rollback")))
+        if (resumePlayback) player.resume() else player.pause()
+    }
+
+    private suspend fun AliceStationClient.awaitAlicePlaying(
+        session: AliceStationSession,
+        generation: Int,
+    ): AliceStationStatus {
+        val deadlineMs = SystemClock.elapsedRealtime() + 20_000L
+        var lastPaused: AliceStationStatus? = null
+        while (SystemClock.elapsedRealtime() < deadlineMs) {
+            if (!session.isCurrent(generation)) throw CancellationException("alice handoff superseded")
+            val status = status()
+            when (status.state) {
+                "playing" -> return status
+                "paused" -> lastPaused = status
+                "error" -> throw AliceStationException(AliceErrorKind.UNKNOWN)
+            }
+            delay(500L)
+        }
+        return lastPaused ?: throw AliceStationException(AliceErrorKind.TIMEOUT)
     }
 
     private suspend fun castStream(

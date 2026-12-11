@@ -454,6 +454,13 @@ object MetrolistIconsFilled {
         )
     }
 
+    val SpeakerArrow: ImageVector by lazy {
+        materialSymbol(
+            name = "Filled.SpeakerArrow",
+            pathData = "M120-360v-240h160l200-200v640L280-360H120ZM600-680v400l280-200Z",
+        )
+    }
+
     val SkipNext: ImageVector by lazy {
         materialSymbol(
             name = "Filled.SkipNext",
