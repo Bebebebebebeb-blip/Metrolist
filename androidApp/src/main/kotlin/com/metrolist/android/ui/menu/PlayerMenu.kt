@@ -606,9 +606,15 @@ fun PlayerMenu(
                                                         ),
                                                     description =
                                                         when (aliceState.phase) {
-                                                            AliceHandoffPhase.TO_ALICE -> stringResource(Res.string.alice_station_transferring)
-                                                            AliceHandoffPhase.TO_PHONE -> stringResource(Res.string.alice_station_returning)
-                                                            AliceHandoffPhase.ON_ALICE -> stringResource(Res.string.alice_station_playing)
+                                                            AliceHandoffPhase.TO_ALICE ->
+                                                                stringResource(Res.string.alice_station_transferring)
+
+                                                            AliceHandoffPhase.TO_PHONE ->
+                                                                stringResource(Res.string.alice_station_returning)
+
+                                                            AliceHandoffPhase.ON_ALICE ->
+                                                                stringResource(Res.string.alice_station_playing)
+
                                                             AliceHandoffPhase.IDLE -> null
                                                         },
                                                     selected = onAlice,

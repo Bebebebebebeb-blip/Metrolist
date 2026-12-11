@@ -1223,8 +1223,14 @@ class MusicService :
                     transferToAlice()
                 }
             }
-            AliceHandoffPhase.IDLE -> transferToAlice()
-            else -> Unit
+
+            AliceHandoffPhase.IDLE -> {
+                transferToAlice()
+            }
+
+            else -> {
+                Unit
+            }
         }
     }
 
