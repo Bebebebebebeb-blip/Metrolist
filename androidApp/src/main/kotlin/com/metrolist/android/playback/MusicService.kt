@@ -1411,7 +1411,7 @@ class MusicService :
                 var failures = 0
                 while (
                     isActive && aliceSession.isCurrent(generation) &&
-                        aliceSession.state.value.phase == AliceHandoffPhase.ON_ALICE
+                    aliceSession.state.value.phase == AliceHandoffPhase.ON_ALICE
                 ) {
                     try {
                         val status =
