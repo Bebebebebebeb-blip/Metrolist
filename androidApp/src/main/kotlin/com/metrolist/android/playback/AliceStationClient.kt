@@ -145,15 +145,26 @@ internal class AliceStationClient(
         }
         if (headerEnd < 0) throw AliceStationException(AliceErrorKind.UNKNOWN)
         val headerLines = raw.copyOfRange(0, headerEnd).toString(Charsets.US_ASCII).lines()
-        val statusCode = headerLines.firstOrNull()?.split(' ')?.getOrNull(1)?.toIntOrNull()
+        val statusCode =
+            headerLines
+                .firstOrNull()
+                ?.split(' ')
+                ?.getOrNull(1)
+                ?.toIntOrNull()
         if (statusCode == null || statusCode !in 200..299) {
             throw AliceStationException(AliceErrorKind.UNKNOWN)
         }
         val headers =
-            headerLines.drop(1).mapNotNull { line ->
-                val separator = line.indexOf(':')
-                if (separator <= 0) null else line.substring(0, separator).trim().lowercase() to line.substring(separator + 1).trim()
-            }.toMap()
+            headerLines
+                .drop(1)
+                .mapNotNull { line ->
+                    val separator = line.indexOf(':')
+                    if (separator <= 0) {
+                        null
+                    } else {
+                        line.substring(0, separator).trim().lowercase() to line.substring(separator + 1).trim()
+                    }
+                }.toMap()
         var responseBody = raw.copyOfRange(headerEnd + 4, raw.size)
         if (headers["transfer-encoding"]?.contains("chunked", true) == true) {
             responseBody = decodeChunked(responseBody)
@@ -168,7 +179,12 @@ internal class AliceStationClient(
         while (offset < text.length) {
             val lineEnd = text.indexOf("\r\n", offset)
             if (lineEnd < 0) break
-            val size = text.substring(offset, lineEnd).trim().substringBefore(';').toIntOrNull(16) ?: break
+            val size =
+                text
+                    .substring(offset, lineEnd)
+                    .trim()
+                    .substringBefore(';')
+                    .toIntOrNull(16) ?: break
             if (size <= 0) break
             val chunkStart = lineEnd + 2
             val chunkEnd = minOf(chunkStart + size, text.length)
@@ -180,7 +196,12 @@ internal class AliceStationClient(
 
     companion object {
         fun fromSetting(value: String): AliceStationClient {
-            val trimmed = value.trim().removePrefix("http://").removePrefix("https://").trimEnd('/')
+            val trimmed =
+                value
+                    .trim()
+                    .removePrefix("http://")
+                    .removePrefix("https://")
+                    .trimEnd('/')
             val hostPart: String
             val portPart: String?
             if (trimmed.startsWith("[")) {
