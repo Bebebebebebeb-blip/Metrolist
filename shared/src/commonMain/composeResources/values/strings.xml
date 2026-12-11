@@ -3223,6 +3223,34 @@
     <!-- Casting -->
     <!-- Translators: Label for cast in the connected-player controls and full player. -->
     <string name="cast">Play on TVs and speakers</string>
+
+    <!-- Yandex Station handoff -->
+    <!-- Translators: Menu item to move playback to a Yandex Station running the ytm-alice bridge. -->
+    <string name="alice_station_play">Play on Yandex Station</string>
+    <!-- Translators: Menu item to move playback back to this device from a Yandex Station. -->
+    <string name="alice_station_return">Play on this device</string>
+    <!-- Translators: Status description while playback is being transferred to a Yandex Station. -->
+    <string name="alice_station_transferring">Transferring to Yandex Station…</string>
+    <!-- Translators: Status description while playback is being returned to this device from a Yandex Station. -->
+    <string name="alice_station_returning">Returning to this device…</string>
+    <!-- Translators: Status description while playback is on a Yandex Station. -->
+    <string name="alice_station_playing">Playing on Yandex Station</string>
+    <!-- Translators: Error when the Yandex Station cannot be reached. -->
+    <string name="alice_station_error_unreachable">Yandex Station is unreachable. Check its address in Settings and that the ytm-alice API runs on port 24721.</string>
+    <!-- Translators: Error when the Yandex Station did not start playback in time. -->
+    <string name="alice_station_error_timeout">Yandex Station did not start playback in time.</string>
+    <!-- Translators: Error when trying to transfer playback while nothing is playing. -->
+    <string name="alice_station_error_no_media">Nothing is playing right now.</string>
+    <!-- Translators: Error when another remote playback mode blocks the Yandex Station transfer. -->
+    <string name="alice_station_error_conflict">Stop Cast, Device Connect or Listen Together before using Yandex Station.</string>
+    <!-- Translators: Generic error for a failed Yandex Station transfer. -->
+    <string name="alice_station_error_unknown">Yandex Station transfer failed.</string>
+    <!-- Translators: Settings group title for the Yandex Station integration. -->
+    <string name="alice_station_settings_title">Yandex Station</string>
+    <!-- Translators: Label for the Yandex Station address setting. -->
+    <string name="alice_station_address_title">Yandex Station address</string>
+    <!-- Translators: Description for the Yandex Station address setting. -->
+    <string name="alice_station_address_description">IP address, optionally with port, of the Yandex Station running ytm-alice. Phone and station must share a Wi-Fi network.</string>
     <!-- Translators: Label for to device in the casting. -->
     <!-- Translators: Progress or status message for searching for cast devices in the Cast device dialog. -->
     <!-- Translators: Empty-state message for no cast devices found in the Cast device dialog. -->

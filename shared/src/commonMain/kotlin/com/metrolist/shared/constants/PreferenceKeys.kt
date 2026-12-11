@@ -29,6 +29,7 @@ val CastEnabledKey = "castEnabled"
 val CastVolumeStepKey = "castVolumeStep"
 val ShowPlayerCastButtonKey = "showPlayerCastButton"
 val ShowPlayerVideoButtonKey = "showPlayerVideoButton"
+val AliceStationHostKey = "aliceStationHost"
 
 val HiddenHomeItemsJsonKey = "hiddenHomeItemsJson"
 val HiddenLibraryUndoHintShownKey = "hiddenLibraryUndoHintShown"
