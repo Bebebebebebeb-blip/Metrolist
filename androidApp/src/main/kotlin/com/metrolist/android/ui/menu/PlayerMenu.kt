@@ -615,7 +615,9 @@ fun PlayerMenu(
                                                             AliceHandoffPhase.ON_ALICE ->
                                                                 stringResource(Res.string.alice_station_playing)
 
-                                                            AliceHandoffPhase.IDLE -> null
+                                                            AliceHandoffPhase.IDLE -> {
+                                                                null
+                                                            }
                                                         },
                                                     selected = onAlice,
                                                     isLoading = aliceState.isTransferring,

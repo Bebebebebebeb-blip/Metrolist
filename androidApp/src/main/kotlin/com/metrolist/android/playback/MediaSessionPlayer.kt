@@ -346,6 +346,11 @@ class MediaSessionPlayer(
     private val onRemoteStop: () -> Unit = {},
     private val onRemoteSeek: (Long) -> Unit = {},
     private val onRemoteVolumeChange: (Float) -> Unit = {},
+    private val onRemoteNext: () -> Unit = {},
+    private val onRemotePrevious: () -> Unit = {},
+    private val onRemoteShuffle: (Boolean) -> Unit = {},
+    private val onRemoteRepeat: (Boolean) -> Unit = {},
+    private val isAliceRemote: () -> Boolean = { false },
     private val onQueueChanged: (replacesQueue: Boolean) -> Unit = {},
     private val onQueueCleared: () -> Unit = {},
     private val onExplicitPlay: () -> Unit = {},
@@ -731,6 +736,11 @@ class MediaSessionPlayer(
         ) {
             return
         }
+        if (isAliceRemote()) {
+            this.repeatMode.value = repeatMode
+            onRemoteRepeat(repeatMode == Player.REPEAT_MODE_ONE)
+            return
+        }
         if (this.repeatMode.value == repeatMode) return
         this.repeatMode.value = repeatMode
     }
@@ -740,12 +750,22 @@ class MediaSessionPlayer(
     override fun setShuffleModeEnabled(shuffleModeEnabled: Boolean) {
         if (isPlaybackLockedProvider()) return
         if (interceptDeviceConnect(DcPlaybackCommand(DcPlaybackAction.SHUFFLE, enabled = shuffleModeEnabled))) return
+        if (isAliceRemote()) {
+            this.shuffleModeEnabled.value = shuffleModeEnabled
+            onRemoteShuffle(shuffleModeEnabled)
+            return
+        }
         if (musicPlayer.isShuffleEnabled == shuffleModeEnabled) return
         musicPlayer.toggleShuffle()
         this.shuffleModeEnabled.value = shuffleModeEnabled
     }
 
-    override fun getShuffleModeEnabled(): Boolean = musicPlayer.isShuffleEnabled
+    override fun getShuffleModeEnabled(): Boolean =
+        if (isAliceRemote()) {
+            shuffleModeEnabled.value
+        } else {
+            musicPlayer.isShuffleEnabled
+        }
 
     override fun isLoading(): Boolean = false
 
@@ -957,6 +977,10 @@ class MediaSessionPlayer(
     override fun seekToNext() {
         if (isPlaybackLockedProvider()) return
         if (interceptDeviceConnect(DcPlaybackCommand(DcPlaybackAction.NEXT))) return
+        if (isAliceRemote()) {
+            onRemoteNext()
+            return
+        }
         if (extendPlaylistBeforeSkip()) return
         val mode = repeatMode.value
         val index = musicPlayer.currentMediaItemIndex.value
@@ -971,6 +995,10 @@ class MediaSessionPlayer(
     override fun seekToPrevious() {
         if (isPlaybackLockedProvider()) return
         if (interceptDeviceConnect(DcPlaybackCommand(DcPlaybackAction.PREVIOUS))) return
+        if (isAliceRemote()) {
+            onRemotePrevious()
+            return
+        }
         val remoteState = remotePlaybackState?.value?.takeIf { it.isConnected }
         if (remoteState == null) {
             musicPlayer.skipToPrevious(repeatAll = repeatMode.value == Player.REPEAT_MODE_ALL, resumePlayback = musicPlayer.wantsPlayback)
@@ -997,6 +1025,10 @@ class MediaSessionPlayer(
     override fun seekToNextMediaItem() {
         if (isPlaybackLockedProvider()) return
         if (interceptDeviceConnect(DcPlaybackCommand(DcPlaybackAction.NEXT))) return
+        if (isAliceRemote()) {
+            onRemoteNext()
+            return
+        }
         if (extendPlaylistBeforeSkip()) return
         getNextMediaItemIndex().takeUnless { it == C.INDEX_UNSET }?.let {
             musicPlayer.skipToQueueItem(it, resumePlayback = musicPlayer.wantsPlayback)
@@ -1006,6 +1038,10 @@ class MediaSessionPlayer(
     override fun seekToPreviousMediaItem() {
         if (isPlaybackLockedProvider()) return
         if (interceptDeviceConnect(DcPlaybackCommand(DcPlaybackAction.PREVIOUS))) return
+        if (isAliceRemote()) {
+            onRemotePrevious()
+            return
+        }
         getPreviousMediaItemIndex().takeUnless { it == C.INDEX_UNSET }?.let {
             musicPlayer.skipToQueueItem(it, resumePlayback = musicPlayer.wantsPlayback, backward = true)
         }
