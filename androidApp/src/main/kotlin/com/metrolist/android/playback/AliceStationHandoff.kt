@@ -5,14 +5,14 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.concurrent.atomic.AtomicInteger
 
-internal enum class AliceHandoffPhase {
+enum class AliceHandoffPhase {
     IDLE,
     TO_ALICE,
     ON_ALICE,
     TO_PHONE,
 }
 
-internal enum class AliceErrorKind {
+enum class AliceErrorKind {
     NO_MEDIA,
     UNREACHABLE,
     TIMEOUT,
@@ -20,7 +20,7 @@ internal enum class AliceErrorKind {
     UNKNOWN,
 }
 
-internal data class AliceHandoffState(
+data class AliceHandoffState(
     val phase: AliceHandoffPhase = AliceHandoffPhase.IDLE,
     val videoId: String? = null,
     val error: AliceErrorKind? = null,
