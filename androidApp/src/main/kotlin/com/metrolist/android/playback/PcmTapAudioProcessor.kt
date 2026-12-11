@@ -52,6 +52,11 @@ internal class PcmTapAudioProcessor(
                     while (true) {
                         // Blocks here until `nc`/socat connects from Termux.
                         val socket: Socket = serverSocket.accept()
+                        // Small send buffer + NODELAY: cap kernel-side backlog so a
+                        // stalled reader cannot leave seconds of stale audio queued
+                        // ahead of live audio (at realtime drain the lag never shrinks).
+                        socket.tcpNoDelay = true
+                        socket.sendBufferSize = 16384
                         debugLog("client connected from ${socket.inetAddress}")
                         val out: OutputStream = socket.getOutputStream()
                         var bytesSent = 0L
