@@ -347,7 +347,7 @@ class PlayerConnection(
     override val castState: StateFlow<CastState> = _castState.asStateFlow()
 
     private val _aliceState = MutableStateFlow(AliceHandoffState())
-    val aliceState: StateFlow<AliceHandoffState> = _aliceState.asStateFlow()
+    internal val aliceState: StateFlow<AliceHandoffState> = _aliceState.asStateFlow()
 
     val videoPlayer: Player?
         get() = musicService?.media3Player
