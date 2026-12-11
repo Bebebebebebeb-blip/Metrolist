@@ -24,6 +24,12 @@ internal data class AliceStationStatus(
     val state: String,
     val positionMs: Long,
     val videoId: String?,
+    val title: String? = null,
+    val durationMs: Long = 0L,
+    val index: Int = 0,
+    val shuffle: Boolean = false,
+    val repeat: Boolean = false,
+    val radio: Boolean = false,
 )
 
 /**
@@ -46,21 +52,46 @@ internal class AliceStationClient(
 
     suspend fun seek(positionMs: Long) = command(commandBody("seek", positionMs = positionMs))
 
+    suspend fun next() = command(commandBody("next"))
+
+    suspend fun previous() = command(commandBody("previous"))
+
+    suspend fun setShuffle(enabled: Boolean) = command(commandBody(if (enabled) "shuffle-on" else "shuffle-off"))
+
+    suspend fun setRepeat(enabled: Boolean) = command(commandBody(if (enabled) "repeat-on" else "repeat-off"))
+
+    suspend fun setRadio(enabled: Boolean) =
+        command(
+            JSONObject()
+                .put("action", "config-set")
+                .put("settings", JSONObject().put("radio", enabled)),
+        )
+
     suspend fun status(): AliceStationStatus {
         val root = JSONObject(request("GET", "/api/state", null))
         val stateObject = root.optJSONObject("state") ?: root
         val queue = stateObject.optJSONArray("queue")
         val index = stateObject.optInt("index", 0)
-        val videoId =
+        val currentItem =
             queue
                 ?.optJSONObject(index)
+                ?: queue?.optJSONObject(0)
+        val videoId =
+            currentItem
                 ?.optString("id")
                 ?.takeIf(String::isNotEmpty)
-                ?: queue?.optJSONObject(0)?.optString("id")?.takeIf(String::isNotEmpty)
+                ?: currentItem?.optString("videoId")?.takeIf(String::isNotEmpty)
+                ?: currentItem?.optString("video_id")?.takeIf(String::isNotEmpty)
         return AliceStationStatus(
             state = stateObject.optString("status").ifBlank { stateObject.optString("state") },
             positionMs = stateObject.optLong("position_ms", 0L),
             videoId = videoId,
+            title = currentItem?.optString("title")?.takeIf(String::isNotEmpty),
+            durationMs = currentItem?.stationDurationMs() ?: 0L,
+            index = index,
+            shuffle = stateObject.optBoolean("shuffle", false),
+            repeat = stateObject.optBoolean("repeat", false),
+            radio = stateObject.optBoolean("radio", false),
         )
     }
 
@@ -221,6 +252,20 @@ internal class AliceStationClient(
             return AliceStationClient(hostPart, portPart?.toIntOrNull() ?: ALICE_DEFAULT_PORT)
         }
     }
+}
+
+private fun JSONObject.stationDurationMs(): Long {
+    val milliseconds =
+        optLong("duration_ms", 0L)
+            .takeIf { it > 0L }
+            ?: optLong("durationMs", 0L).takeIf { it > 0L }
+    if (milliseconds > 0L) return milliseconds
+    val duration =
+        optLong("duration", 0L)
+            .takeIf { it > 0L }
+            ?: optLong("length", 0L).takeIf { it > 0L }
+            ?: return 0L
+    return if (duration < 100_000L) duration * 1_000L else duration
 }
 
 private fun isLocalNetworkAddress(address: InetAddress): Boolean {

@@ -24,6 +24,13 @@ internal data class AliceHandoffState(
     val phase: AliceHandoffPhase = AliceHandoffPhase.IDLE,
     val videoId: String? = null,
     val error: AliceErrorKind? = null,
+    val positionMs: Long = 0L,
+    val durationMs: Long = 0L,
+    val isPlaying: Boolean = false,
+    val isBuffering: Boolean = false,
+    val shuffle: Boolean = false,
+    val repeat: Boolean = false,
+    val queueIndex: Int = 0,
 ) {
     val isTransferring: Boolean
         get() = phase == AliceHandoffPhase.TO_ALICE || phase == AliceHandoffPhase.TO_PHONE
@@ -47,10 +54,9 @@ internal class AliceStationSession {
         _state.value =
             current.copy(
                 phase =
-                    if (current.phase == AliceHandoffPhase.TO_PHONE) {
-                        AliceHandoffPhase.ON_ALICE
-                    } else {
-                        AliceHandoffPhase.IDLE
+                    when (current.phase) {
+                        AliceHandoffPhase.TO_PHONE, AliceHandoffPhase.ON_ALICE -> AliceHandoffPhase.ON_ALICE
+                        else -> AliceHandoffPhase.IDLE
                     },
                 error = kind,
             )
@@ -58,6 +64,22 @@ internal class AliceStationSession {
 
     fun clearError() {
         _state.value = _state.value.copy(error = null)
+    }
+
+    fun applyStatus(status: AliceStationStatus) {
+        val current = _state.value
+        if (current.phase == AliceHandoffPhase.IDLE) return
+        _state.value =
+            current.copy(
+                videoId = status.videoId ?: current.videoId,
+                positionMs = status.positionMs.coerceAtLeast(0L),
+                durationMs = status.durationMs.coerceAtLeast(0L),
+                isPlaying = status.state == "playing",
+                isBuffering = status.state == "buffering" || status.state == "searching",
+                shuffle = status.shuffle,
+                repeat = status.repeat,
+                queueIndex = status.index,
+            )
     }
 
     fun isCurrent(candidateGeneration: Int): Boolean = generation.get() == candidateGeneration

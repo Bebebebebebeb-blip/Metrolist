@@ -626,7 +626,7 @@ class PlayerConnection(
         _repeatMode.value = service.repeatMode.value
         scope.launch {
             player.isPlaying.collect {
-                if (!_castState.value.isConnected) _isPlaying.value = it
+                if (!_castState.value.isConnected && !_aliceState.value.isOnAlice) _isPlaying.value = it
             }
         }
         scope.launch {
@@ -634,7 +634,7 @@ class PlayerConnection(
         }
         scope.launch {
             player.volume.collect {
-                if (!_castState.value.isConnected) _volume.value = it
+                if (!_castState.value.isConnected && !_aliceState.value.isOnAlice) _volume.value = it
             }
         }
         scope.launch {
@@ -645,7 +645,7 @@ class PlayerConnection(
         }
         scope.launch {
             combine(player.currentSong, player.currentPosition, player.duration, player.bufferedPosition) { _, _, _, _ ->
-                if (!_castState.value.isConnected) {
+                if (!_castState.value.isConnected && !_aliceState.value.isOnAlice) {
                     _currentSong.value = player.currentSong.value
                     _currentPosition.value = player.currentPosition.value
                     _duration.value = player.duration.value
@@ -672,7 +672,20 @@ class PlayerConnection(
             }
         }
         scope.launch {
-            service.aliceSession.state.collect { _aliceState.value = it }
+            service.aliceSession.state.collect { state ->
+                _aliceState.value = state
+                if (state.isOnAlice) {
+                    _isPlaying.value = state.isPlaying
+                    _currentPosition.value = state.positionMs
+                    if (state.durationMs > 0L) _duration.value = state.durationMs
+                    val queueSong =
+                        state.videoId?.let { videoId ->
+                            _queueState.value.entries.firstOrNull { it.song.id == videoId }?.song
+                        }
+                    if (queueSong != null) _currentSong.value = queueSong
+                    updateProgress()
+                }
+            }
         }
         scope.launch {
             player.queueState.collect { _queueState.value = it }
@@ -714,8 +727,14 @@ class PlayerConnection(
                 _playbackState,
                 wantsPlaybackMutableState,
                 _castState.map { it.isConnected to it.isBuffering }.distinctUntilChanged(),
-            ) { resolving, state, wantsPlayback, cast ->
-                resolving || if (cast.first) cast.second else wantsPlayback && state == PlaybackState.BUFFERING
+                _aliceState.map { it.isOnAlice to it.isBuffering }.distinctUntilChanged(),
+            ) { resolving, state, wantsPlayback, cast, alice ->
+                resolving ||
+                    when {
+                        cast.first -> cast.second
+                        alice.first -> alice.second
+                        else -> wantsPlayback && state == PlaybackState.BUFFERING
+                    }
             }.collect { _isPlaybackLoading.value = it }
         }
         scope.launch {
@@ -800,7 +819,7 @@ class PlayerConnection(
                     inVideoMode -> buffered
 
                     // A cast receiver streams on its own, so this phone's buffer and stored audio say nothing about it.
-                    _castState.value.isConnected -> 0f
+                    _castState.value.isConnected || _aliceState.value.isOnAlice -> 0f
 
                     // In audio mode the buffered track shows how far the song plays without the network: the player's buffer,
                     // or all of it once the song is stored.
@@ -1174,7 +1193,9 @@ class PlayerConnection(
         if (AndroidListenTogetherManager.isGuestPlaybackLocked) return
         if (AndroidDeviceConnect.intercept(DcPlaybackCommand(DcPlaybackAction.PLAY), expectedQueue = _queueSnapshot.value)) return
         val service = musicService ?: return
-        if (_castState.value.isConnected) {
+        if (_aliceState.value.isOnAlice) {
+            if (!_aliceState.value.isPlaying) service.setAlicePlayback(true)
+        } else if (_castState.value.isConnected) {
             if (!_castState.value.isPlaying) service.toggleCastPlayback()
         } else if (!service.player.wantsPlayback && !service.player.retryPendingQueuePlayback()) {
             service.player.resume()
@@ -1186,17 +1207,21 @@ class PlayerConnection(
         Settings.shared.pendingContinuePlayback = false
         if (deferUntilConnected { togglePlayPause() }) return
         if (AndroidListenTogetherManager.isGuestPlaybackLocked) return
-        val action =
-            if (_castState.value.takeIf { it.isConnected }?.isPlaying
+        val remotePlaying =
+            _aliceState.value.takeIf { it.isOnAlice }?.isPlaying
+                ?: _castState.value.takeIf { it.isConnected }?.isPlaying
                 ?: (musicService?.player?.wantsPlayback == true)
-            ) {
+        val action =
+            if (remotePlaying) {
                 DcPlaybackAction.PAUSE
             } else {
                 DcPlaybackAction.PLAY
             }
         if (AndroidDeviceConnect.intercept(DcPlaybackCommand(action), expectedQueue = _queueSnapshot.value)) return
         val service = musicService ?: return
-        if (_castState.value.isConnected) {
+        if (_aliceState.value.isOnAlice) {
+            service.setAlicePlayback(!_aliceState.value.isPlaying)
+        } else if (_castState.value.isConnected) {
             service.toggleCastPlayback()
         } else if (service.player.wantsPlayback) {
             service.player.pause()
@@ -1226,7 +1251,9 @@ class PlayerConnection(
     ) {
         if (deferUntilConnected { seekToInternal(position, publishToRoom, source) }) return
         val service = musicService ?: return
-        if (_castState.value.isConnected) {
+        if (_aliceState.value.isOnAlice) {
+            service.seekAliceTo(position)
+        } else if (_castState.value.isConnected) {
             service.seekCastTo(position)
         } else {
             service.updatePendingRestorePosition(position)
@@ -1239,7 +1266,10 @@ class PlayerConnection(
         if (AndroidDeviceConnect.intercept(DcPlaybackCommand(DcPlaybackAction.VOLUME, volume = volume))) return
         if (deferUntilConnected { setVolume(volume) }) return
         val service = musicService ?: return
-        if (_castState.value.isConnected) {
+        if (_aliceState.value.isOnAlice) {
+            // The station API has no volume control; the phone volume does not affect it.
+            return
+        } else if (_castState.value.isConnected) {
             service.setCastVolume(volume)
         } else {
             service.player.setVolume(volume)
@@ -1291,6 +1321,10 @@ class PlayerConnection(
         if (deferUntilConnected { skipToNextInternal(local, expectedSongId) }) return
         val player = musicService?.player ?: return
         if (expectedSongId != null && player.currentSong.value?.id != expectedSongId) return
+        if (_aliceState.value.isOnAlice) {
+            musicService?.skipAliceNext()
+            return
+        }
         val resumePlayback = if (local && !_castState.value.isConnected) localSongChangeStartsPlayback() else player.wantsPlayback
         if (musicService?.extendPlaylistBeforeSkip(resumePlayback) == true) return
         val mode = _repeatMode.value
@@ -1312,6 +1346,10 @@ class PlayerConnection(
     private fun skipToPreviousInternal(local: Boolean = false) {
         if (deferUntilConnected { skipToPreviousInternal(local) }) return
         val player = musicService?.player ?: return
+        if (_aliceState.value.isOnAlice) {
+            musicService?.skipAlicePrevious()
+            return
+        }
         player.skipToPrevious(
             repeatAll = _repeatMode.value == Player.REPEAT_MODE_ALL,
             resumePlayback = if (local && !_castState.value.isConnected) localSongChangeStartsPlayback() else player.wantsPlayback,
@@ -1336,6 +1374,15 @@ class PlayerConnection(
                 expectedQueue = expectedQueue,
             )
         ) {
+            return
+        }
+        if (_aliceState.value.isOnAlice) {
+            val targetIndex = if (toIndex >= 0) toIndex else index
+            if (toIndex >= 0 && toIndex != index) player.moveQueueItem(index, toIndex)
+            val song =
+                player.queueState.value.entries.getOrNull(targetIndex)?.song
+                    ?: player.queueSnapshot().displayedItems.getOrNull(targetIndex)
+            if (song != null) musicService?.playTrackOnAlice(song.id)
             return
         }
         if (toIndex >= 0 && toIndex != index) player.moveQueueItem(index, toIndex)
@@ -1365,6 +1412,12 @@ class PlayerConnection(
         ) {
             return
         }
+        if (_aliceState.value.isOnAlice) {
+            if (targetIndex != index) player.moveQueueItem(index, targetIndex)
+            val song = state.entries.getOrNull(targetIndex)?.song
+            if (song != null) musicService?.playTrackOnAlice(song.id)
+            return
+        }
         if (targetIndex != index) player.moveQueueItem(index, targetIndex)
         player.skipToQueueItem(targetIndex, resumePlayback = localSongChangeStartsPlayback())
     }
@@ -1391,6 +1444,11 @@ class PlayerConnection(
         ) {
             return
         }
+        if (_aliceState.value.isOnAlice) {
+            _repeatMode.value = mode
+            musicService?.setAliceRepeat(mode == Player.REPEAT_MODE_ONE)
+            return
+        }
         musicService?.media3Player?.repeatMode = mode
         _repeatMode.value = mode
     }
@@ -1409,6 +1467,12 @@ class PlayerConnection(
                 ),
             )
         ) {
+            return
+        }
+        if (_aliceState.value.isOnAlice) {
+            val enabled = !_aliceState.value.shuffle
+            _shuffleModeEnabled.value = enabled
+            musicService?.setAliceShuffle(enabled)
             return
         }
         val service = musicService
@@ -1787,7 +1851,12 @@ class PlayerConnection(
         musicService?.player?.applyAudioPreferences()
     }
 
-    override fun currentPositionMs(): Long = musicService?.player?.getRealtimePositionMs() ?: _currentPosition.value
+    override fun currentPositionMs(): Long =
+        if (_aliceState.value.isOnAlice) {
+            _aliceState.value.positionMs
+        } else {
+            musicService?.player?.getRealtimePositionMs() ?: _currentPosition.value
+        }
 
     override fun currentQueueEntry(): MusicQueueEntry? {
         val queue = musicService?.player?.queueState?.value ?: _queueState.value

@@ -90,6 +90,7 @@ import com.metrolist.shared.cast.CastDevice
 import com.metrolist.shared.cast.CastError
 import com.metrolist.shared.cast.CastMedia
 import com.metrolist.shared.cast.CastProtocol
+import com.metrolist.shared.cast.CastState
 import com.metrolist.shared.cast.JvmCastManager
 import com.metrolist.shared.cast.createCastTemporaryFile
 import com.metrolist.shared.cast.deleteCastTemporaryFile
@@ -361,6 +362,8 @@ class MusicService :
         private set
     private val castSelectionGeneration = AtomicLong(0L)
     internal val aliceSession = AliceStationSession()
+    private val mediaRemoteState = MutableStateFlow(CastState())
+    private var alicePollJob: Job? = null
     private var castWakeLock: PowerManager.WakeLock? = null
     private var castWifiLock: WifiManager.WifiLock? = null
     var media3Player: Player? = null
@@ -663,6 +666,31 @@ class MusicService :
                 localAddresses = ::castNetworkAddresses,
                 appVersion = BuildConfig.APP_VERSION,
             )
+        serviceScope.launch {
+            combine(castManager.state, aliceSession.state) { cast, alice ->
+                if (alice.isOnAlice && !cast.isConnected) {
+                    CastState(
+                        status = CastConnectionStatus.CONNECTED,
+                        device =
+                            CastDevice(
+                                id = "alice-station",
+                                name = "Yandex Station",
+                                protocol = CastProtocol.GOOGLE_CAST,
+                                host = Settings.shared.aliceStationHost.substringBefore(':'),
+                                port = 24721,
+                            ),
+                        isPlaying = alice.isPlaying,
+                        isBuffering = alice.isBuffering,
+                        positionMs = alice.positionMs,
+                        durationMs = alice.durationMs,
+                        volume = Settings.shared.volume,
+                        mediaVideoId = alice.videoId,
+                    )
+                } else {
+                    cast
+                }
+            }.collect { mediaRemoteState.value = it }
+        }
         player =
             ExoPlaybackPlayer(
                 this,
@@ -734,11 +762,38 @@ class MusicService :
                 musicPlayer = player,
                 repeatMode = _repeatMode,
                 shuffleModeEnabled = _shuffleModeEnabled,
-                remotePlaybackState = castManager.state,
-                onRemotePlaybackChange = ::setCastPlayback,
-                onRemoteStop = ::stopCastPlayback,
-                onRemoteSeek = ::seekCastTo,
-                onRemoteVolumeChange = ::setCastVolume,
+                remotePlaybackState = mediaRemoteState,
+                onRemotePlaybackChange = { playing ->
+                    if (aliceSession.state.value.isOnAlice) {
+                        setAlicePlayback(playing)
+                    } else {
+                        setCastPlayback(playing)
+                    }
+                },
+                onRemoteStop = {
+                    if (aliceSession.state.value.isOnAlice) {
+                        stopAlicePlayback()
+                    } else {
+                        stopCastPlayback()
+                    }
+                },
+                onRemoteSeek = { positionMs ->
+                    if (aliceSession.state.value.isOnAlice) {
+                        seekAliceTo(positionMs)
+                    } else {
+                        seekCastTo(positionMs)
+                    }
+                },
+                onRemoteVolumeChange = { volume ->
+                    if (!aliceSession.state.value.isOnAlice) {
+                        setCastVolume(volume)
+                    }
+                },
+                onRemoteNext = ::skipAliceNext,
+                onRemotePrevious = ::skipAlicePrevious,
+                onRemoteShuffle = ::setAliceShuffle,
+                onRemoteRepeat = ::setAliceRepeat,
+                isAliceRemote = { aliceSession.state.value.isOnAlice },
                 onQueueChanged = ::synchronizeMediaSessionQueue,
                 onQueueCleared = ::clearPersistedPlaybackState,
                 onExplicitPlay = {
@@ -1131,6 +1186,7 @@ class MusicService :
 
     fun castTo(device: CastDevice) {
         if (!Settings.shared.castEnabled) return
+        if (aliceSession.state.value.isOnAlice || aliceSession.state.value.isTransferring) return
         if (!canStartCast()) return
         val song = player.currentSong.value
         if (song == null) {
@@ -1209,19 +1265,7 @@ class MusicService :
         val current = aliceSession.state.value
         when (current.phase) {
             AliceHandoffPhase.ON_ALICE -> {
-                if (player.currentSong.value?.id == current.videoId) {
-                    returnFromAlice()
-                } else {
-                    // The local track changed while the station kept playing the old one.
-                    aliceSession.generation.incrementAndGet()
-                    aliceSession.setState(AliceHandoffState())
-                    serviceScope.launch {
-                        runCatching {
-                            AliceStationClient.fromSetting(Settings.shared.aliceStationHost).stop()
-                        }
-                    }
-                    transferToAlice()
-                }
+                returnFromAlice()
             }
 
             AliceHandoffPhase.IDLE -> {
@@ -1235,6 +1279,164 @@ class MusicService :
     }
 
     fun clearAliceError() = aliceSession.clearError()
+
+    fun setAlicePlayback(playing: Boolean) {
+        if (!aliceSession.state.value.isOnAlice) return
+        val generation = aliceSession.generation.get()
+        serviceScope.launch {
+            val succeeded =
+                runAliceCommand(generation) { client ->
+                    if (playing) {
+                        client.resume()
+                    } else {
+                        client.pause()
+                    }
+                }
+            if (succeeded && aliceSession.isCurrent(generation)) {
+                aliceSession.setState(
+                    aliceSession.state.value.copy(isPlaying = playing, isBuffering = false, error = null),
+                )
+            }
+        }
+    }
+
+    fun seekAliceTo(positionMs: Long) {
+        if (!aliceSession.state.value.isOnAlice) return
+        val generation = aliceSession.generation.get()
+        serviceScope.launch {
+            val succeeded = runAliceCommand(generation) { it.seek(positionMs.coerceAtLeast(0L)) }
+            if (succeeded && aliceSession.isCurrent(generation)) {
+                aliceSession.setState(
+                    aliceSession.state.value.copy(positionMs = positionMs.coerceAtLeast(0L), isBuffering = false),
+                )
+                updateWidgetProgress()
+            }
+        }
+    }
+
+    fun skipAliceNext() {
+        if (!aliceSession.state.value.isOnAlice) return
+        val generation = aliceSession.generation.get()
+        serviceScope.launch {
+            if (runAliceCommand(generation) { it.next() } && aliceSession.isCurrent(generation)) {
+                aliceSession.setState(aliceSession.state.value.copy(positionMs = 0L, isBuffering = true))
+            }
+        }
+    }
+
+    fun skipAlicePrevious() {
+        if (!aliceSession.state.value.isOnAlice) return
+        val generation = aliceSession.generation.get()
+        serviceScope.launch {
+            if (runAliceCommand(generation) { it.previous() } && aliceSession.isCurrent(generation)) {
+                aliceSession.setState(aliceSession.state.value.copy(positionMs = 0L, isBuffering = true))
+            }
+        }
+    }
+
+    fun setAliceShuffle(enabled: Boolean) {
+        if (!aliceSession.state.value.isOnAlice) return
+        val generation = aliceSession.generation.get()
+        serviceScope.launch {
+            if (runAliceCommand(generation) { it.setShuffle(enabled) } && aliceSession.isCurrent(generation)) {
+                aliceSession.setState(aliceSession.state.value.copy(shuffle = enabled))
+            }
+        }
+    }
+
+    fun setAliceRepeat(enabled: Boolean) {
+        if (!aliceSession.state.value.isOnAlice) return
+        val generation = aliceSession.generation.get()
+        serviceScope.launch {
+            if (runAliceCommand(generation) { it.setRepeat(enabled) } && aliceSession.isCurrent(generation)) {
+                aliceSession.setState(aliceSession.state.value.copy(repeat = enabled))
+            }
+        }
+    }
+
+    fun stopAlicePlayback() {
+        if (!aliceSession.state.value.isOnAlice) return
+        val generation = aliceSession.generation.get()
+        serviceScope.launch {
+            if (runAliceCommand(generation) { it.stop() } && aliceSession.isCurrent(generation)) {
+                aliceSession.setState(
+                    aliceSession.state.value.copy(isPlaying = false, isBuffering = false, positionMs = 0L),
+                )
+            }
+        }
+    }
+
+    fun playTrackOnAlice(videoId: String) {
+        if (!aliceSession.state.value.isOnAlice) return
+        val generation = aliceSession.generation.get()
+        serviceScope.launch {
+            val succeeded =
+                runAliceCommand(generation) { it.play("https://music.youtube.com/watch?v=$videoId") }
+            if (succeeded && aliceSession.isCurrent(generation)) {
+                aliceSession.setState(
+                    aliceSession.state.value.copy(
+                        videoId = videoId,
+                        positionMs = 0L,
+                        durationMs = 0L,
+                        isBuffering = true,
+                    ),
+                )
+            }
+        }
+    }
+
+    private suspend fun runAliceCommand(
+        generation: Int,
+        block: suspend (AliceStationClient) -> Unit,
+    ): Boolean {
+        if (!aliceSession.isCurrent(generation)) return false
+        return try {
+            block(AliceStationClient.fromSetting(Settings.shared.aliceStationHost))
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: AliceStationException) {
+            if (aliceSession.isCurrent(generation)) aliceSession.setError(e.kind)
+            false
+        } catch (e: Exception) {
+            if (aliceSession.isCurrent(generation)) aliceSession.setError(AliceErrorKind.UNKNOWN)
+            false
+        }
+    }
+
+    private fun startAliceStatusPolling(generation: Int) {
+        alicePollJob?.cancel()
+        alicePollJob =
+            serviceScope.launch {
+                var failures = 0
+                while (
+                    isActive && aliceSession.isCurrent(generation) &&
+                        aliceSession.state.value.phase == AliceHandoffPhase.ON_ALICE
+                ) {
+                    try {
+                        val status =
+                            AliceStationClient
+                                .fromSetting(Settings.shared.aliceStationHost)
+                                .status()
+                        aliceSession.applyStatus(status)
+                        failures = 0
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        failures++
+                        if (failures >= 3 && aliceSession.isCurrent(generation)) {
+                            aliceSession.setError(AliceErrorKind.UNREACHABLE)
+                        }
+                    }
+                    delay(1_000L)
+                }
+            }
+    }
+
+    private fun stopAliceStatusPolling() {
+        alicePollJob?.cancel()
+        alicePollJob = null
+    }
 
     private fun canStartAlice(): Boolean {
         if (Settings.shared.aliceStationHost.isBlank()) {
@@ -1269,6 +1471,12 @@ class MusicService :
             var pausePositionMs = 0L
             try {
                 val client = AliceStationClient.fromSetting(Settings.shared.aliceStationHost)
+                try {
+                    client.setRadio(true)
+                } catch (e: AliceStationException) {
+                    // Radio is a station-side setting; playback works without it.
+                    Unit
+                }
                 client.play("https://music.youtube.com/watch?v=${song.id}")
                 if (!aliceSession.isCurrent(generation)) return@launch
                 pausePositionMs = player.getRealtimePositionMs()
@@ -1294,7 +1502,21 @@ class MusicService :
                     client.pause()
                 }
                 if (!aliceSession.isCurrent(generation)) return@launch
-                aliceSession.setState(AliceHandoffState(AliceHandoffPhase.ON_ALICE, song.id))
+                aliceSession.setState(
+                    AliceHandoffState(
+                        phase = AliceHandoffPhase.ON_ALICE,
+                        videoId = started.videoId ?: song.id,
+                        positionMs = started.positionMs,
+                        durationMs =
+                            started.durationMs.takeIf { it > 0L }
+                                ?: (song.duration?.times(1_000L) ?: 0L),
+                        isPlaying = wasPlaying && started.state == "playing",
+                        shuffle = started.shuffle,
+                        repeat = started.repeat,
+                        queueIndex = started.index,
+                    ),
+                )
+                startAliceStatusPolling(generation)
             } catch (e: AliceStationException) {
                 if (pausedLocally) rollbackAliceTransfer(pausePositionMs, wasPlaying)
                 if (aliceSession.isCurrent(generation)) aliceSession.setError(e.kind)
@@ -1310,6 +1532,7 @@ class MusicService :
     private fun returnFromAlice() {
         if (aliceSession.state.value.phase != AliceHandoffPhase.ON_ALICE) return
         val generation = aliceSession.generation.incrementAndGet()
+        stopAliceStatusPolling()
         aliceSession.setState(aliceSession.state.value.copy(phase = AliceHandoffPhase.TO_PHONE, error = null))
         serviceScope.launch {
             val client = AliceStationClient.fromSetting(Settings.shared.aliceStationHost)
@@ -1318,18 +1541,66 @@ class MusicService :
                 val stationPlaying = status.state == "playing"
                 client.pause()
                 if (!aliceSession.isCurrent(generation)) return@launch
-                player.seekTo(status.positionMs.coerceAtLeast(0L), PlaybackSeekSource("alice_handoff", mapOf("reason" to "return")))
-                if (stationPlaying) player.resume() else player.pause()
+                val positionMs = status.positionMs.coerceAtLeast(0L)
+                val stationVideoId = status.videoId
+                val queueState = player.queueState.value
+                val targetIndex = queueState.entries.indexOfFirst { it.song.id == stationVideoId }
+                when {
+                    stationVideoId == null || stationVideoId == player.currentSong.value?.id -> {
+                        player.seekTo(
+                            positionMs,
+                            PlaybackSeekSource("alice_handoff", mapOf("reason" to "return")),
+                        )
+                        if (stationPlaying) {
+                            player.resume()
+                        } else {
+                            player.pause()
+                        }
+                    }
+
+                    targetIndex >= 0 -> {
+                        player.skipToQueueItem(
+                            targetIndex,
+                            positionMs = positionMs,
+                            resumePlayback = stationPlaying,
+                        )
+                        if (!stationPlaying) player.pause()
+                    }
+
+                    else -> {
+                        val radioSong =
+                            SongItem(
+                                id = stationVideoId,
+                                title = status.title.orEmpty(),
+                                thumbnail = null,
+                                artists = emptyList(),
+                                album = null,
+                                duration = status.durationMs.takeIf { it > 0L }?.div(1_000L),
+                            )
+                        playQueue(
+                            songs = listOf(radioSong),
+                            startIndex = 0,
+                            startPositionMs = positionMs,
+                            startPlaying = stationPlaying,
+                        )
+                    }
+                }
                 if (!aliceSession.isCurrent(generation)) return@launch
                 aliceSession.setState(AliceHandoffState())
             } catch (e: AliceStationException) {
                 runCatching { client.resume() }
-                if (aliceSession.isCurrent(generation)) aliceSession.setError(e.kind)
+                if (aliceSession.isCurrent(generation)) {
+                    aliceSession.setError(e.kind)
+                    startAliceStatusPolling(generation)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 runCatching { client.resume() }
-                if (aliceSession.isCurrent(generation)) aliceSession.setError(AliceErrorKind.UNKNOWN)
+                if (aliceSession.isCurrent(generation)) {
+                    aliceSession.setError(AliceErrorKind.UNKNOWN)
+                    startAliceStatusPolling(generation)
+                }
             }
         }
     }
