@@ -1,18 +1,8 @@
-## Problem
-<!-- Describe the issue or limitation this PR addresses  
-DO NOT PR NEW FEATURES, WE'RE ON A FEATURE FREEZE!!! -->
+<!--
+Describe in a few sentences of plain prose what this PR solves and why. Do not use lists.
+Reference the issue it resolves with "fixes: #<issue>", or "related to: #<issue>" when it does not resolve it.
+LLM-written? Check AGENTS.md rejected features and existing PRs first, apply skills/unslop/SKILL.md and keep it short.
+Fill in the visible AI usage line with every model that authored or modified these changes, including versions when known. Tool names alone are insufficient. If no AI authored any changes, write "AI usage: No AI was used." Do not leave a placeholder or guess a model identity.
+-->
 
-## Cause
-<!-- Explain the root cause of the problem -->
-
-## Solution
-<!-- List the changes made to fix the issue -->
-- 
-
-## Testing
-<!-- Describe how the changes were tested -->
-
-## Related Issues
-<!-- List any related issues or PRs -->
-- Closes #
-- Related to #
+AI usage:
