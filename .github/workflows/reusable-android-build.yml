@@ -188,6 +188,24 @@ jobs:
           echo "Android release signing credentials are required" >&2
           exit 1
 
+      # Fork: keep the debug signing key stable across CI runs so debug APKs
+      # install as updates over each other instead of needing an uninstall.
+      - name: Cache stable debug keystore
+        if: inputs.variant == 'debug'
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: debug-keystore-v1
+
+      - name: Generate stable debug keystore if missing
+        if: inputs.variant == 'debug'
+        shell: bash
+        run: |
+          if [ ! -f ~/.android/debug.keystore ]; then
+            mkdir -p ~/.android
+            keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android"
+          fi
+
       - name: Build Android
         shell: bash
         env:

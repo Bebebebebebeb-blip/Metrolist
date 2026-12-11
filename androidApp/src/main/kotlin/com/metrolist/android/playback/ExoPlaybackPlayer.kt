@@ -425,6 +425,7 @@ class ExoPlaybackPlayer(
             SilenceSkippingSupport(
                 context,
                 normalization,
+                PcmTapAudioProcessor(context),
                 onAudioOutputEvent = { event, details ->
                     scope.launch {
                         recordPlaybackState(
