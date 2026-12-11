@@ -680,7 +680,11 @@ class PlayerConnection(
                     if (state.durationMs > 0L) _duration.value = state.durationMs
                     val queueSong =
                         state.videoId?.let { videoId ->
-                            _queueState.value.entries.firstOrNull { it.song.id == videoId }?.song
+                            _queueState
+                                .value
+                                .entries
+                                .firstOrNull { it.song.id == videoId }
+                                ?.song
                         }
                     if (queueSong != null) _currentSong.value = queueSong
                     updateProgress()
@@ -1380,8 +1384,16 @@ class PlayerConnection(
             val targetIndex = if (toIndex >= 0) toIndex else index
             if (toIndex >= 0 && toIndex != index) player.moveQueueItem(index, toIndex)
             val song =
-                player.queueState.value.entries.getOrNull(targetIndex)?.song
-                    ?: player.queueSnapshot().displayedItems.getOrNull(targetIndex)
+                player
+                    .queueState
+                    .value
+                    .entries
+                    .getOrNull(targetIndex)
+                    ?.song
+                    ?: player
+                        .queueSnapshot()
+                        .displayedItems
+                        .getOrNull(targetIndex)
             if (song != null) musicService?.playTrackOnAlice(song.id)
             return
         }
