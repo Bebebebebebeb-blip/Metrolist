@@ -255,17 +255,15 @@ internal class AliceStationClient(
 }
 
 private fun JSONObject.stationDurationMs(): Long {
-    val milliseconds =
-        optLong("duration_ms", 0L)
-            .takeIf { it > 0L }
-            ?: optLong("durationMs", 0L).takeIf { it > 0L }
-    if (milliseconds > 0L) return milliseconds
-    val duration =
-        optLong("duration", 0L)
-            .takeIf { it > 0L }
-            ?: optLong("length", 0L).takeIf { it > 0L }
-            ?: return 0L
-    return if (duration < 100_000L) duration * 1_000L else duration
+    val durationMs = optLong("duration_ms", 0L)
+    if (durationMs > 0L) return durationMs
+    val durationMsAlt = optLong("durationMs", 0L)
+    if (durationMsAlt > 0L) return durationMsAlt
+    val duration = optLong("duration", 0L)
+    if (duration > 0L) return if (duration < 100_000L) duration * 1_000L else duration
+    val length = optLong("length", 0L)
+    if (length > 0L) return if (length < 100_000L) length * 1_000L else length
+    return 0L
 }
 
 private fun isLocalNetworkAddress(address: InetAddress): Boolean {
