@@ -1489,7 +1489,10 @@ class MusicService :
         val videoId = state.videoId ?: return
         val mirror = aliceMirrorPlayer ?: createAliceMirrorPlayer().also { aliceMirrorPlayer = it }
         if (aliceMirrorVideoId != videoId) {
-            val queueSong = player.queueState.value.entries.firstOrNull { it.song.id == videoId }?.song
+            val queueSong =
+                player.queueState.value.entries
+                    .firstOrNull { it.song.id == videoId }
+                    ?.song
             val song = queueSong ?: state.toStationSong() ?: return
             val resource = fetchPlaybackResource(song, wantVideo = false).resource ?: return
             if (!aliceSession.isCurrent(generation)) return
