@@ -686,7 +686,8 @@ class PlayerConnection(
                                 .firstOrNull { it.song.id == videoId }
                                 ?.song
                         }
-                    if (queueSong != null) _currentSong.value = queueSong
+                    val stationSong = queueSong ?: state.toStationSong()
+                    if (stationSong != null) _currentSong.value = stationSong
                     updateProgress()
                 }
             }

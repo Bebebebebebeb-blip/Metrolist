@@ -114,6 +114,7 @@ import com.metrolist.shared.discord.resolveDiscordButtonLabel
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.playback_unable_to_play_queued_track
 import com.metrolist.shared.generated.resources.search_no_results
+import com.metrolist.shared.model.ArtistTiny
 import com.metrolist.shared.model.RadioQueueChip
 import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.model.canSwitchToAudioTrack
@@ -1506,6 +1507,9 @@ class MusicService :
                     AliceHandoffState(
                         phase = AliceHandoffPhase.ON_ALICE,
                         videoId = started.videoId ?: song.id,
+                        title = started.title ?: song.title,
+                        artists = started.artists,
+                        thumbnail = started.thumbnailUrl ?: song.thumbnail,
                         positionMs = started.positionMs,
                         durationMs =
                             started.durationMs.takeIf { it > 0L }
@@ -1572,8 +1576,14 @@ class MusicService :
                             SongItem(
                                 id = stationVideoId,
                                 title = status.title.orEmpty(),
-                                thumbnail = null,
-                                artists = emptyList(),
+                                thumbnail = status.thumbnailUrl,
+                                artists =
+                                    status.artists
+                                        .orEmpty()
+                                        .split(',')
+                                        .map(String::trim)
+                                        .filter(String::isNotEmpty)
+                                        .map { ArtistTiny(id = null, name = it) },
                                 album = null,
                                 duration = status.durationMs.takeIf { it > 0L }?.div(1_000L),
                             )

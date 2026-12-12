@@ -1,5 +1,7 @@
 package com.metrolist.android.playback
 
+import com.metrolist.shared.model.ArtistTiny
+import com.metrolist.shared.model.SongItem
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -24,6 +26,9 @@ data class AliceHandoffState(
     val phase: AliceHandoffPhase = AliceHandoffPhase.IDLE,
     val videoId: String? = null,
     val error: AliceErrorKind? = null,
+    val title: String? = null,
+    val artists: String? = null,
+    val thumbnail: String? = null,
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
     val isPlaying: Boolean = false,
@@ -72,6 +77,9 @@ internal class AliceStationSession {
         _state.value =
             current.copy(
                 videoId = status.videoId ?: current.videoId,
+                title = status.title ?: current.title,
+                artists = status.artists ?: current.artists,
+                thumbnail = status.thumbnailUrl ?: current.thumbnail,
                 positionMs = status.positionMs.coerceAtLeast(0L),
                 durationMs = status.durationMs.coerceAtLeast(0L),
                 isPlaying = status.state == "playing",
@@ -83,4 +91,28 @@ internal class AliceStationSession {
     }
 
     fun isCurrent(candidateGeneration: Int): Boolean = generation.get() == candidateGeneration
+}
+
+/**
+ * A SongItem for the track the station is playing. The station's own queue (radio
+ * and station-side navigation) holds tracks the phone queue has never seen, so the
+ * player card has to be built from the station metadata instead of the local queue.
+ */
+internal fun AliceHandoffState.toStationSong(): SongItem? {
+    val videoId = videoId ?: return null
+    val title = title ?: return null
+    return SongItem(
+        id = videoId,
+        title = title,
+        thumbnail = thumbnail,
+        artists =
+            artists
+                .orEmpty()
+                .split(',')
+                .map(String::trim)
+                .filter(String::isNotEmpty)
+                .map { ArtistTiny(id = null, name = it) },
+        album = null,
+        duration = durationMs.takeIf { it > 0L }?.div(1_000L),
+    )
 }
