@@ -43,6 +43,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.Rating
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSourceBitmapLoader
+import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.CacheBitmapLoader
 import androidx.media3.session.CommandButton
 import androidx.media3.session.DefaultMediaNotificationProvider
@@ -53,7 +54,6 @@ import androidx.media3.session.MediaNotification
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommand
-import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.SessionError
 import androidx.media3.session.SessionResult
 import androidx.media3.session.SizeLimitedBitmapLoader
@@ -1489,10 +1489,8 @@ class MusicService :
         val videoId = state.videoId ?: return
         val mirror = aliceMirrorPlayer ?: createAliceMirrorPlayer().also { aliceMirrorPlayer = it }
         if (aliceMirrorVideoId != videoId) {
-            val song =
-                player.queueState.value.entries.firstOrNull { it.song.id == videoId }?.song
-                    ?: state.toStationSong()
-                    ?: return
+            val queueSong = player.queueState.value.entries.firstOrNull { it.song.id == videoId }?.song
+            val song = queueSong ?: state.toStationSong() ?: return
             val resource = fetchPlaybackResource(song, wantVideo = false).resource ?: return
             if (!aliceSession.isCurrent(generation)) return
             val source =
@@ -1529,8 +1527,7 @@ class MusicService :
                     .setUsage(C.USAGE_MEDIA)
                     .build(),
                 false,
-            )
-            .build()
+            ).build()
             .apply {
                 volume = 0f
                 setHandleAudioBecomingNoisy(false)
