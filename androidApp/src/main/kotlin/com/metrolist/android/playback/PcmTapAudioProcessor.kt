@@ -29,6 +29,10 @@ internal class PcmTapAudioProcessor(
 ) : BaseAudioProcessor() {
     private val context = context.applicationContext
 
+    companion object {
+        internal fun hasTapClient(): Boolean = Server.clientConnected.get()
+    }
+
     private object Server {
         // Bounded queue: if nothing is connected, or the reader is slow, the
         // oldest chunk is dropped instead of blocking audio or letting lag
@@ -36,6 +40,7 @@ internal class PcmTapAudioProcessor(
         // lag at a couple hundred milliseconds.
         val queue = LinkedBlockingQueue<ByteArray>(12)
         val started = AtomicBoolean(false)
+        val clientConnected = AtomicBoolean(false)
 
         fun ensureStarted(
             port: Int,
@@ -58,6 +63,7 @@ internal class PcmTapAudioProcessor(
                         socket.tcpNoDelay = true
                         socket.sendBufferSize = 16384
                         debugLog("client connected from ${socket.inetAddress}")
+                        clientConnected.set(true)
                         val out: OutputStream = socket.getOutputStream()
                         var bytesSent = 0L
                         try {
@@ -71,6 +77,7 @@ internal class PcmTapAudioProcessor(
                             // Client on the Termux side disconnected;
                             // loop back and wait for a new connection.
                         } finally {
+                            clientConnected.set(false)
                             runCatching { socket.close() }
                         }
                     }
