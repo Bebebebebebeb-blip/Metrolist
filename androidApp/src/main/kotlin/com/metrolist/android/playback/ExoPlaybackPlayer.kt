@@ -4020,7 +4020,7 @@ internal suspend fun awaitPlayerReady(
 }
 
 @OptIn(ExperimentalSabrApi::class)
-private fun buildAudioMediaSource(
+internal fun buildAudioMediaSource(
     context: Context,
     resource: PlaybackResource,
     httpClient: HttpClient,

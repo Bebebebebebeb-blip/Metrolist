@@ -35,6 +35,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
+import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
@@ -52,6 +53,7 @@ import androidx.media3.session.MediaNotification
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommand
+import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.SessionError
 import androidx.media3.session.SessionResult
 import androidx.media3.session.SizeLimitedBitmapLoader
@@ -365,6 +367,9 @@ class MusicService :
     internal val aliceSession = AliceStationSession()
     private val mediaRemoteState = MutableStateFlow(CastState())
     private var alicePollJob: Job? = null
+    private var aliceMirrorPlayer: ExoPlayer? = null
+    private var aliceMirrorJob: Job? = null
+    private var aliceMirrorVideoId: String? = null
     private var castWakeLock: PowerManager.WakeLock? = null
     private var castWifiLock: WifiManager.WifiLock? = null
     var media3Player: Player? = null
@@ -1439,6 +1444,100 @@ class MusicService :
         alicePollJob = null
     }
 
+    /**
+     * Silent mirror of the station track for the PCM tap: while the station plays,
+     * a muted second player decodes the same track on the phone into the same sink
+     * chain, so cava keeps visualizing. Only runs while a tap client is connected.
+     */
+    private fun startAliceMirror(generation: Int) {
+        if (aliceMirrorJob?.isActive == true) return
+        aliceMirrorJob =
+            serviceScope.launch {
+                while (
+                    isActive && aliceSession.isCurrent(generation) &&
+                    aliceSession.state.value.phase == AliceHandoffPhase.ON_ALICE
+                ) {
+                    val state = aliceSession.state.value
+                    if (PcmTapAudioProcessor.hasTapClient()) {
+                        try {
+                            syncAliceMirror(state, generation)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            // The next poll retries; a mirror failure must not disturb the station.
+                            aliceMirrorVideoId = null
+                        }
+                    } else {
+                        aliceMirrorPlayer?.pause()
+                    }
+                    delay(1_000L)
+                }
+                stopAliceMirror()
+            }
+    }
+
+    private fun stopAliceMirror() {
+        aliceMirrorJob?.cancel()
+        aliceMirrorJob = null
+        aliceMirrorPlayer?.pause()
+    }
+
+    private suspend fun syncAliceMirror(
+        state: AliceHandoffState,
+        generation: Int,
+    ) {
+        val videoId = state.videoId ?: return
+        val mirror = aliceMirrorPlayer ?: createAliceMirrorPlayer().also { aliceMirrorPlayer = it }
+        if (aliceMirrorVideoId != videoId) {
+            val song =
+                player.queueState.value.entries.firstOrNull { it.song.id == videoId }?.song
+                    ?: state.toStationSong()
+                    ?: return
+            val resource = fetchPlaybackResource(song, wantVideo = false).resource ?: return
+            if (!aliceSession.isCurrent(generation)) return
+            val source =
+                buildAudioMediaSource(
+                    context = this@MusicService,
+                    resource = resource,
+                    httpClient = GlobalYouTube.client,
+                    initialPositionMs = state.positionMs,
+                )
+            mirror.setMediaSource(source, state.positionMs)
+            mirror.prepare()
+            aliceMirrorVideoId = videoId
+        }
+        val shouldPlay = state.isPlaying || state.isBuffering
+        if (mirror.playWhenReady != shouldPlay) mirror.playWhenReady = shouldPlay
+        if (shouldPlay && mirror.playbackState == Player.STATE_ENDED) {
+            mirror.seekTo(state.positionMs.coerceAtLeast(0L))
+        }
+        val driftMs = state.positionMs - mirror.currentPosition
+        if (driftMs > 3_000L || driftMs < -3_000L) {
+            mirror.seekTo(state.positionMs)
+        }
+    }
+
+    private fun createAliceMirrorPlayer(): ExoPlayer {
+        val silence = SilenceSkippingSupport(this, PcmTapAudioProcessor(this))
+        return ExoPlayer
+            .Builder(this)
+            .setRenderersFactory(silence.renderersFactory)
+            .setAudioAttributes(
+                AudioAttributes
+                    .Builder()
+                    .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+                    .setUsage(C.USAGE_MEDIA)
+                    .build(),
+                false,
+            )
+            .build()
+            .apply {
+                volume = 0f
+                setHandleAudioBecomingNoisy(false)
+                repeatMode = Player.REPEAT_MODE_OFF
+            }
+    }
+
     private fun canStartAlice(): Boolean {
         if (Settings.shared.aliceStationHost.isBlank()) {
             aliceSession.setError(AliceErrorKind.UNREACHABLE)
@@ -1521,6 +1620,7 @@ class MusicService :
                     ),
                 )
                 startAliceStatusPolling(generation)
+                startAliceMirror(generation)
             } catch (e: AliceStationException) {
                 if (pausedLocally) rollbackAliceTransfer(pausePositionMs, wasPlaying)
                 if (aliceSession.isCurrent(generation)) aliceSession.setError(e.kind)
@@ -1537,6 +1637,7 @@ class MusicService :
         if (aliceSession.state.value.phase != AliceHandoffPhase.ON_ALICE) return
         val generation = aliceSession.generation.incrementAndGet()
         stopAliceStatusPolling()
+        stopAliceMirror()
         aliceSession.setState(aliceSession.state.value.copy(phase = AliceHandoffPhase.TO_PHONE, error = null))
         serviceScope.launch {
             val client = AliceStationClient.fromSetting(Settings.shared.aliceStationHost)
@@ -1602,6 +1703,7 @@ class MusicService :
                 if (aliceSession.isCurrent(generation)) {
                     aliceSession.setError(e.kind)
                     startAliceStatusPolling(generation)
+                    startAliceMirror(generation)
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -1610,6 +1712,7 @@ class MusicService :
                 if (aliceSession.isCurrent(generation)) {
                     aliceSession.setError(AliceErrorKind.UNKNOWN)
                     startAliceStatusPolling(generation)
+                    startAliceMirror(generation)
                 }
             }
         }
@@ -4194,6 +4297,8 @@ class MusicService :
             compatSessionToken.value = null
             mediaSession?.release()
             MediaArtworkProvider.currentArtwork = null
+            aliceMirrorPlayer?.release()
+            aliceMirrorPlayer = null
             player.release()
             super.onDestroy()
         }
