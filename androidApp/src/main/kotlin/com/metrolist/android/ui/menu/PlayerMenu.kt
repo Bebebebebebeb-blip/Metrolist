@@ -441,6 +441,54 @@ fun PlayerMenu(
                                 )
                             }
 
+                            if (Settings.shared.aliceStationHost.isNotBlank() && !isGuest) {
+                                val onAlice = aliceState.phase == AliceHandoffPhase.ON_ALICE
+                                val returning = aliceState.phase == AliceHandoffPhase.TO_PHONE
+                                item {
+                                    PlayerMenuActionGroup(
+                                        actions =
+                                            listOf(
+                                                PlayerMenuAction(
+                                                    icon = MetrolistIcons.Filled.SpeakerArrow,
+                                                    title =
+                                                        stringResource(
+                                                            if (onAlice || returning) {
+                                                                Res.string.alice_station_return
+                                                            } else {
+                                                                Res.string.alice_station_play
+                                                            },
+                                                        ),
+                                                    description =
+                                                        when (aliceState.phase) {
+                                                            AliceHandoffPhase.TO_ALICE -> {
+                                                                stringResource(Res.string.alice_station_transferring)
+                                                            }
+
+                                                            AliceHandoffPhase.TO_PHONE -> {
+                                                                stringResource(Res.string.alice_station_returning)
+                                                            }
+
+                                                            AliceHandoffPhase.ON_ALICE -> {
+                                                                stringResource(Res.string.alice_station_playing)
+                                                            }
+
+                                                            AliceHandoffPhase.IDLE -> {
+                                                                null
+                                                            }
+                                                        },
+                                                    selected = onAlice,
+                                                    isLoading = aliceState.isTransferring,
+                                                    enabled = !aliceState.isTransferring,
+                                                    onClick = {
+                                                        onDismiss()
+                                                        playerConnection?.toggleAliceHandoff()
+                                                    },
+                                                ),
+                                            ),
+                                    )
+                                }
+                            }
+
                             if (isGuest) {
                                 item {
                                     PlayerMenuActionGroup(
@@ -585,54 +633,6 @@ fun PlayerMenu(
                                             )?.let(::add)
                                         },
                                 )
-                            }
-
-                            if (Settings.shared.aliceStationHost.isNotBlank() && !isGuest) {
-                                val onAlice = aliceState.phase == AliceHandoffPhase.ON_ALICE
-                                val returning = aliceState.phase == AliceHandoffPhase.TO_PHONE
-                                item {
-                                    PlayerMenuActionGroup(
-                                        actions =
-                                            listOf(
-                                                PlayerMenuAction(
-                                                    icon = MetrolistIcons.Filled.SpeakerArrow,
-                                                    title =
-                                                        stringResource(
-                                                            if (onAlice || returning) {
-                                                                Res.string.alice_station_return
-                                                            } else {
-                                                                Res.string.alice_station_play
-                                                            },
-                                                        ),
-                                                    description =
-                                                        when (aliceState.phase) {
-                                                            AliceHandoffPhase.TO_ALICE -> {
-                                                                stringResource(Res.string.alice_station_transferring)
-                                                            }
-
-                                                            AliceHandoffPhase.TO_PHONE -> {
-                                                                stringResource(Res.string.alice_station_returning)
-                                                            }
-
-                                                            AliceHandoffPhase.ON_ALICE -> {
-                                                                stringResource(Res.string.alice_station_playing)
-                                                            }
-
-                                                            AliceHandoffPhase.IDLE -> {
-                                                                null
-                                                            }
-                                                        },
-                                                    selected = onAlice,
-                                                    isLoading = aliceState.isTransferring,
-                                                    enabled = !aliceState.isTransferring,
-                                                    onClick = {
-                                                        onDismiss()
-                                                        playerConnection?.toggleAliceHandoff()
-                                                    },
-                                                ),
-                                            ),
-                                    )
-                                }
                             }
 
                             if (Settings.shared.listenTogetherEnabled) {
