@@ -85,6 +85,7 @@ import com.metrolist.innertubex.extraction.TokenProvider
 import com.metrolist.innertubex.extraction.strategy.PlaybackClientCatalog
 import com.metrolist.shared.BuildConfig
 import com.metrolist.shared.api.PlaylistPage
+import com.metrolist.shared.api.isLiveLyricsVideo
 import com.metrolist.shared.api.musicvideo.MusicVideoResolver
 import com.metrolist.shared.cast.CAST_TEMPORARY_FILE_PROFILE
 import com.metrolist.shared.cast.CastConnectionStatus
@@ -147,6 +148,7 @@ import com.metrolist.shared.playback.isMediaTransportFailure
 import com.metrolist.shared.playback.observePlaybackCheckpoints
 import com.metrolist.shared.playback.shouldSkipAfterPlaybackFailure
 import com.metrolist.shared.playback.sponsorblock.observeSponsorBlockSkipping
+import com.metrolist.shared.repository.LyricsRepository
 import com.metrolist.shared.scrobble.ScrobbleManager
 import com.metrolist.shared.scrobble.ScrobbleSessions
 import com.metrolist.shared.settings.AutomotiveSongPlaybackMode
@@ -209,6 +211,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.jetbrains.compose.resources.getString
+import org.json.JSONObject
 import org.koin.android.ext.android.inject
 import org.koin.core.component.KoinComponent
 import timber.log.Timber
@@ -357,6 +360,7 @@ class MusicService :
     private val audioCacheManager: AudioCacheManager by inject()
     private val musicVideoResolver: MusicVideoResolver by inject()
     private val database: MusicDatabase by inject()
+    private val lyricsRepository: LyricsRepository by inject()
     private val widgetManager: MetrolistWidgetManager by inject()
 
     lateinit var player: AndroidPlaybackPlayer
@@ -884,6 +888,7 @@ class MusicService :
         startPlaybackPersistence()
         startWidgetUpdates()
         startWidgetProgressUpdates()
+        startLyricsTap()
         observeSettingsChanges()
 
         running.value = true
@@ -3709,6 +3714,108 @@ class MusicService :
             duration,
             media3Player?.currentPosition ?: player.getRealtimePositionMs(),
         )
+    }
+
+    private var lyricsTapFetchJob: Job? = null
+
+    private fun startLyricsTap() {
+        LyricsTapServer.ensureStarted {
+            serviceScope.launch(Dispatchers.IO) { publishLyricsTapLyrics(player.currentSong.value) }
+        }
+        serviceScope.launch {
+            player.currentSong.collect { song ->
+                publishLyricsTapTrack(song)
+                lyricsTapFetchJob?.cancel()
+                if (song != null) {
+                    lyricsTapFetchJob =
+                        serviceScope.launch(Dispatchers.IO) { publishLyricsTapLyrics(song) }
+                }
+            }
+        }
+        serviceScope.launch {
+            while (isActive) {
+                publishLyricsTapTrack(player.currentSong.value)
+                delay(500)
+            }
+        }
+        player.addPlayerListener(
+            object : Player.Listener {
+                override fun onPositionDiscontinuity(
+                    oldPosition: Player.PositionInfo,
+                    newPosition: Player.PositionInfo,
+                    reason: Int,
+                ) {
+                    publishLyricsTapTrack(player.currentSong.value)
+                }
+            },
+        )
+    }
+
+    private fun publishLyricsTapTrack(song: SongItem?) {
+        if (song == null) return
+        val displayed = SongMetadataState.apply(song)
+        val payload = JSONObject()
+        payload.put("type", "track")
+        payload.put("videoId", displayed.id)
+        payload.put("title", displayed.title)
+        payload.put("artist", displayed.artists.joinToString { it.displayName })
+        payload.put("album", displayed.album?.name ?: JSONObject.NULL)
+        payload.put("artworkUrl", displayed.thumbnail ?: JSONObject.NULL)
+        val durationMs = player.duration.value.takeIf { it > 0 } ?: displayed.duration?.times(1000L)
+        payload.put("durationMs", durationMs ?: JSONObject.NULL)
+        payload.put("positionMs", player.getRealtimePositionMs())
+        payload.put("isPlaying", player.isPlaying.value)
+        payload.put("speed", player.playbackSpeed().toDouble())
+        payload.put("ts", System.currentTimeMillis())
+        LyricsTapServer.publishTrack(payload.toString())
+    }
+
+    private suspend fun publishLyricsTapLyrics(song: SongItem?) {
+        if (song == null) return
+        val displayed = SongMetadataState.apply(song)
+        val isVideo = isLiveLyricsVideo(displayed.musicVideoType, displayed.title)
+        try {
+            val cached = lyricsRepository.getCachedLyrics(displayed.id, isVideoContext = isVideo)
+            if (cached != null && player.currentSong.value?.id == displayed.id) {
+                publishLyricsTap(cached.lyrics, cached.provider, displayed.id)
+            }
+            // Fetching may hit the network, so only do it for a connected panel.
+            if (!LyricsTapServer.hasClient()) return
+            val durationMs =
+                player.duration.value.takeIf { it > 0 } ?: displayed.duration?.times(1000L)
+            val result =
+                lyricsRepository.getLyrics(
+                    videoId = displayed.id,
+                    title = displayed.title,
+                    artist = displayed.artists.joinToString { it.displayName },
+                    duration = durationMs,
+                    album = displayed.album?.name,
+                    isVideoContext = isVideo,
+                    preferVideoProviders = isVideo,
+                ) ?: return
+
+            if (player.currentSong.value?.id == displayed.id) {
+                publishLyricsTap(result.lyrics, result.provider, displayed.id)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Timber.e(e, "Failed to publish tap lyrics for %s", displayed.id)
+        }
+    }
+
+    private suspend fun publishLyricsTap(
+        lyrics: String,
+        provider: String,
+        videoId: String,
+    ) {
+        val payload = JSONObject()
+        payload.put("type", "lyrics")
+        payload.put("videoId", videoId)
+        payload.put("provider", provider)
+        payload.put("lyrics", lyrics)
+        payload.put("offsetMs", lyricsRepository.getLyricsOffset(videoId))
+        LyricsTapServer.publishLyrics(payload.toString())
     }
 
     private fun updatePodcastProgress() {
