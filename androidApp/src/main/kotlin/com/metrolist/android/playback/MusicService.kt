@@ -3734,7 +3734,7 @@ class MusicService :
         }
         serviceScope.launch {
             while (isActive) {
-                publishLyricsTapTrack(player.currentSong.value)
+                player.currentSong.value?.let { publishLyricsTapTrack(it) }
                 delay(500)
             }
         }
@@ -3752,7 +3752,17 @@ class MusicService :
     }
 
     private fun publishLyricsTapTrack(song: SongItem?) {
-        if (song == null) return
+        if (song == null) {
+            val payload = JSONObject()
+            payload.put("type", "track")
+            payload.put("videoId", "")
+            payload.put("title", "")
+            payload.put("artist", "")
+            payload.put("album", JSONObject.NULL)
+            payload.put("isPlaying", false)
+            LyricsTapServer.publishTrack(payload.toString())
+            return
+        }
         val displayed = SongMetadataState.apply(song)
         val payload = JSONObject()
         payload.put("type", "track")

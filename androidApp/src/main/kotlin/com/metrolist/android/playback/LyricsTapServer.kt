@@ -91,7 +91,10 @@ internal object LyricsTapServer {
         }
     }
 
-    private fun writeLine(out: OutputStream, line: String) {
+    private fun writeLine(
+        out: OutputStream,
+        line: String,
+    ) {
         out.write((line + "\n").toByteArray(Charsets.UTF_8))
     }
 }
