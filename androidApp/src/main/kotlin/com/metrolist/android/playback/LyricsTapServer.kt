@@ -34,7 +34,7 @@ internal object LyricsTapServer {
     fun hasClient(): Boolean = clientConnected.get()
 
     fun ensureStarted(onClientConnected: () -> Unit) {
-        if (!started.getAndSet(true)) return
+        if (started.getAndSet(true)) return
         Thread {
             try {
                 val serverSocket = ServerSocket()
