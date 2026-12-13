@@ -26,6 +26,8 @@ Android video-mode switches use bounded recovery when replacement preparation fa
 
 Client-health persistence is optional on every platform. Writes run in a process-owned IO scope and are serialized. Trackers using the same settings share the latest bounded snapshot until the setter completes off the main thread, where Android waits for blob storage. A failed write logs the storage error and retains the snapshot; later health updates retry it. A completed older write cannot clear a newer update, reset or forgiveness. Cancellation propagates within the writer without cancelling future writes. Health is excluded from backup export and restore.
 
+On Android, the audio extractor reads local files, completed captures, SABR audio and HTTP range chunks through an 8 KiB buffer. This groups small WebM header reads without changing HTTP range sizes. Each open discards unread bytes so seeks start at the requested position.
+
 Android checks the AudioTrack playback head once per second throughout offload sleep and switches to PCM after two seconds without observed progress. The 12-second playback watchdog remains the fallback for other output stalls.
 
 Linux desktop prefers native PipeWire output. An unavailable library or daemon, a disconnected stream, or five seconds without consuming a full PCM ring selects Java Sound for the session and triggers one in-app notice. Output replacement retains unplayed PCM. Creation failures after fallback and drain failures use the existing audio-output error handling. See [Linux audio setup](desktop.md#linux-audio-setup) for routing and sandbox requirements.
@@ -38,7 +40,7 @@ After a native handover, Android removes finished playlist items before queue pr
 
 Cancellation after a native handover commits the playing track's identity, resource, reporter and queue occurrence together. Both normal promotion and cancellation preserve current queue title and artist edits. If that occurrence is no longer the intended next item, Android restores the previous track.
 
-Other crossfades keep separate players and their gain ramps. All platforms use equal-power gains, so two unrelated songs keep constant loudness through the fade. Skipping to the next track during an audible fade ramps the rest of it over 300 ms of playback and promotes the incoming track at its position instead of restarting it. Same-album gapless transitions use the playlist path and do not ramp, even when crossfade is enabled. Video, live streams and tracks restored at a nonzero position keep the separate-player preload path. Queue edits, repeat-one and end-of-song sleep timers cancel the queued source.
+Other crossfades keep separate players and their gain ramps. All platforms use equal-power gains, so two unrelated songs keep constant loudness through the fade. On Android, the incoming song becomes current as soon as its player starts rendering. Next advances past it. If the outgoing player buffers, the new song returns to full gain. Video mode and fades involving podcast episodes keep the original handoff at the end of the fade. On that path, Next shortens the remaining fade to 300 ms and keeps the incoming position. Same-album gapless transitions use the playlist path and do not ramp, even when crossfade is enabled. Video, live streams and tracks restored at a nonzero position keep the separate-player preload path. Queue edits, repeat-one and end-of-song sleep timers cancel the queued source.
 
 On Android, `MusicService.seekTo` cancels an active crossfade and leaves an unstarted preload queued. A ready preload is discarded before EOF or crossfade handoff if its requested audio/video mode no longer matches the current settings.
 
@@ -100,4 +102,4 @@ The Android and desktop cast proxy checks upstream byte offsets and total size b
 
 Desktop Radio retains the initial page continuation and its recommendation mode for autoplay. Android persists explicit chip selection separately from the default selected chip, so restoring a queue keeps the chosen feed.
 
-A seek during FCast startup updates the pending position used to accept receiver reports. This also applies when replay starts after Stop or an end event.
+A seek during FCast startup updates the pending position used to accept receiver reports. This also applies when replay starts after Stop or an end event. If a v3 receiver omits the position, listening history waits for a playback report generated at or after the receiver's PlayUpdate for the loaded URL.

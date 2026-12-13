@@ -2,6 +2,7 @@ package com.metrolist.shared.settings
 
 import com.metrolist.shared.constants.DownloadedCollectionSortDirectionKey
 import com.metrolist.shared.constants.DownloadedCollectionSortKey
+import com.metrolist.shared.constants.KeepDownloadedPlaylistsJsonKey
 import com.metrolist.shared.model.CollectionSort
 import com.metrolist.shared.model.LyricsProvider
 import com.metrolist.shared.model.SortDirection
@@ -10,7 +11,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
-import com.russhwolf.settings.Settings as KmpSettings
+import com.russhwolf.settings.Settings as MultiplatformSettings
 
 class LegacySettingsMigrationTest {
     @Test
@@ -94,6 +95,26 @@ class LegacySettingsMigrationTest {
     }
 
     @Test
+    fun restoringOlderBackupsLeavesPlaylistDownloadsOnTheirOriginalDevice() {
+        val settings = Settings(MapSettings())
+        val source = """["PLsource"]"""
+        val destination = """["PLlocal"]"""
+        settings.keepDownloadedPlaylistsJson = source
+        assertFalse(settings.exportBackupSettings().entries.any { it.key == KeepDownloadedPlaylistsJsonKey })
+
+        val portable = PortableSettings(entries = listOf(PortableSetting(KeepDownloadedPlaylistsJsonKey, SettingType.STRING, source)))
+        val legacy = settings.portableSettingsFromLegacy(mapOf(KeepDownloadedPlaylistsJsonKey to source))
+        for (backup in listOf(portable, legacy)) {
+            val restored = Settings(MapSettings())
+            restored.importBackupSettings(backup)
+            assertEquals("", restored.keepDownloadedPlaylistsJson)
+            restored.keepDownloadedPlaylistsJson = destination
+            restored.importBackupSettings(backup)
+            assertEquals(destination, restored.keepDownloadedPlaylistsJson)
+        }
+    }
+
+    @Test
     fun rollbackKeepsTheExactLocaleAndSessionSnapshot() {
         val backing = MapSettings()
         val settings = Settings(backing)
@@ -124,6 +145,7 @@ class LegacySettingsMigrationTest {
                 LyricsProvider.UNISON,
                 LyricsProvider.PAXSENIX,
                 LyricsProvider.LRCRED,
+                LyricsProvider.LIMUSIC,
             )
         val order = LyricsProvider.parseUserOrderFromStoredCsv(settings.lyricsProviderOrder)
         assertEquals(expected, order)
@@ -749,8 +771,8 @@ class LegacySettingsMigrationTest {
 }
 
 private class StrictTypedSettings(
-    private val delegate: KmpSettings,
-) : KmpSettings by delegate {
+    private val delegate: MultiplatformSettings,
+) : MultiplatformSettings by delegate {
     override fun getStringOrNull(key: String): String? = requireType(key) { delegate.getStringOrNull(key) }
 
     override fun getBooleanOrNull(key: String): Boolean? = requireType(key) { delegate.getBooleanOrNull(key) }
