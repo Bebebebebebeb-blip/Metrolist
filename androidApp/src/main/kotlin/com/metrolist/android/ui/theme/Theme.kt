@@ -11,6 +11,7 @@ import android.graphics.Bitmap
 import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MotionScheme
@@ -42,6 +43,7 @@ import com.metrolist.shared.ui.components.FocusOutlineProvider
 import com.metrolist.shared.ui.haptics.MetrolistHapticsProvider
 import com.metrolist.shared.ui.theme.DefaultThemeColor
 import com.metrolist.shared.ui.theme.LocalPlayerDarkThemeColorScheme
+import com.metrolist.shared.ui.theme.MetrolistGlassShapes
 import com.metrolist.shared.ui.theme.MetrolistShapes
 import com.metrolist.shared.ui.theme.ThemeColorExtractor
 import com.metrolist.shared.ui.theme.animateColorScheme
@@ -76,6 +78,7 @@ fun MetrolistTheme(
     }
     val isTv = remember(context) { context.isAndroidTv() }
     val paletteStyle = Settings.shared.themePaletteStyle
+    val liquidGlass = Settings.shared.liquidGlassEnabled
 
     val useSystemDynamicColor = dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
@@ -159,19 +162,28 @@ fun MetrolistTheme(
             }
         }
 
+    val effectiveColorScheme =
+        remember(colorScheme, liquidGlass) {
+            if (liquidGlass) colorScheme.liquidGlass() else colorScheme
+        }
+    val effectivePlayerDarkColorScheme =
+        remember(playerDarkColorScheme, liquidGlass) {
+            if (liquidGlass) playerDarkColorScheme.liquidGlass() else playerDarkColorScheme
+        }
+
     val motionScheme = remember { MotionScheme.expressive() }
-    val animatedColorScheme = animateColorScheme(colorScheme, motionScheme)
+    val animatedColorScheme = animateColorScheme(effectiveColorScheme, motionScheme)
     val background = colorScheme.surface.toArgb()
     DisposableEffect(context, background) {
         context.findActivity()?.window?.setBackgroundDrawable(background.toDrawable())
         onDispose { }
     }
 
-    CompositionLocalProvider(LocalPlayerDarkThemeColorScheme provides playerDarkColorScheme) {
+    CompositionLocalProvider(LocalPlayerDarkThemeColorScheme provides effectivePlayerDarkColorScheme) {
         MaterialExpressiveTheme(
             colorScheme = animatedColorScheme,
             typography = getAppTypography(),
-            shapes = MetrolistShapes,
+            shapes = if (liquidGlass) MetrolistGlassShapes else MetrolistShapes,
             motionScheme = motionScheme,
         ) {
             CompositionLocalProvider(LocalIsTv provides isTv) {
@@ -182,6 +194,28 @@ fun MetrolistTheme(
         }
     }
 }
+
+/**
+ * Fork liquid glass look: container surfaces turn translucent so content and
+ * artwork show through frosted, while text colors stay opaque for contrast.
+ */
+private fun ColorScheme.liquidGlass(): ColorScheme =
+    copy(
+        background = background.copy(alpha = 0.9f),
+        surface = surface.copy(alpha = 0.55f),
+        surfaceVariant = surfaceVariant.copy(alpha = 0.45f),
+        surfaceDim = surfaceDim.copy(alpha = 0.6f),
+        surfaceBright = surfaceBright.copy(alpha = 0.6f),
+        surfaceContainerLowest = surfaceContainerLowest.copy(alpha = 0.5f),
+        surfaceContainerLow = surfaceContainerLow.copy(alpha = 0.55f),
+        surfaceContainer = surfaceContainer.copy(alpha = 0.6f),
+        surfaceContainerHigh = surfaceContainerHigh.copy(alpha = 0.65f),
+        surfaceContainerHighest = surfaceContainerHighest.copy(alpha = 0.7f),
+        primaryContainer = primaryContainer.copy(alpha = 0.75f),
+        secondaryContainer = secondaryContainer.copy(alpha = 0.7f),
+        tertiaryContainer = tertiaryContainer.copy(alpha = 0.7f),
+        errorContainer = errorContainer.copy(alpha = 0.75f),
+    )
 
 @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
 @Composable

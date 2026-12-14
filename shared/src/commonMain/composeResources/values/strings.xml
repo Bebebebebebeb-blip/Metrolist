@@ -1003,6 +1003,10 @@
     <string name="material_you" translatable="false">Material You</string>
     <!-- Translators: Supporting text beneath the material you option in the settings. -->
     <string name="material_you_description">Use a generated Material color scheme</string>
+    <!-- Translators: Title of the appearance switch that toggles the liquid glass look. -->
+    <string name="appearance_liquid_glass">Liquid glass</string>
+    <!-- Translators: Supporting text beneath the liquid glass option in the settings. -->
+    <string name="appearance_liquid_glass_description">Translucent frosted surfaces with softer, rounder corners</string>
     <!-- Translators: Title of the appearance switch that toggles the refreshed artwork and thumbnail design. -->
     <string name="ui_enhancements">UI enhancements</string>
     <!-- Translators: Supporting text for the UI enhancements switch in appearance settings. -->
