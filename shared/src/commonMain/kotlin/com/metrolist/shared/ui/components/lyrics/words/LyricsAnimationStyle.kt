@@ -75,7 +75,6 @@ fun WordLevelLyrics(
         lyricStyle = lyricStyle,
         lineColor = lineColor,
         expressiveAccent = expressiveAccent,
-        isBackground = isBackground,
         focusedAlpha = focusedAlpha,
         alignment = alignment,
         textMeasurer = textMeasurer,
