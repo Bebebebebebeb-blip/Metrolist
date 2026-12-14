@@ -8,7 +8,9 @@ package com.metrolist.android.ui.theme
 import android.app.UiModeManager
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.drawable.ColorDrawable
 import android.os.Build
+import android.view.WindowManager
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
@@ -174,8 +176,18 @@ fun MetrolistTheme(
     val motionScheme = remember { MotionScheme.expressive() }
     val animatedColorScheme = animateColorScheme(effectiveColorScheme, motionScheme)
     val background = colorScheme.surface.toArgb()
-    DisposableEffect(context, background) {
-        context.findActivity()?.window?.setBackgroundDrawable(background.toDrawable())
+    DisposableEffect(context, background, liquidGlass) {
+        context.findActivity()?.window?.let { window ->
+            if (liquidGlass) {
+                // Show the system wallpaper (the live one behind the Termux home
+                // screen) through the translucent glass surfaces.
+                window.setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
+                window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
+            } else {
+                window.clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
+                window.setBackgroundDrawable(background.toDrawable())
+            }
+        }
         onDispose { }
     }
 
@@ -201,7 +213,7 @@ fun MetrolistTheme(
  */
 private fun ColorScheme.liquidGlass(): ColorScheme =
     copy(
-        background = background.copy(alpha = 0.9f),
+        background = background.copy(alpha = 0.45f),
         surface = surface.copy(alpha = 0.55f),
         surfaceVariant = surfaceVariant.copy(alpha = 0.45f),
         surfaceDim = surfaceDim.copy(alpha = 0.6f),
