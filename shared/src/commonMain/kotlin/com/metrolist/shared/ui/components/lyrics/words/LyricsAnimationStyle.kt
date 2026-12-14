@@ -6,9 +6,6 @@
 package com.metrolist.shared.ui.components.lyrics.words
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
@@ -67,97 +64,23 @@ fun WordLevelLyrics(
     prewarmMasks: Boolean = isActiveLine,
     useFixedTone: Boolean = true,
 ) {
-    val vocalRange = remember(words) { lyricsWordAnimationRangeMs(words) }
-    // Scroll focus can leave a row before its last word finishes.
-    val isVocalActive by remember(isActiveLine, vocalRange, positionProvider) {
-        derivedStateOf { isActiveLine || vocalRange?.contains(positionProvider()) == true }
-    }
-    when (animationStyle) {
-        LyricsAnimationStyle.APPLE -> {
-            AppleWordAnimation(
-                mainText = mainText,
-                words = words,
-                isActiveLine = isActiveLine,
-                positionProvider = positionProvider,
-                adjustedEndTimeMs = adjustedEndTimeMs,
-                lyricStyle = lyricStyle,
-                lineColor = lineColor,
-                expressiveAccent = expressiveAccent,
-                isBackground = isBackground,
-                focusedAlpha = focusedAlpha,
-                alignment = alignment,
-                textMeasurer = textMeasurer,
-                isPlaying = isPlaying,
-                romanizedWords = romanizedWords,
-                romanizedText = romanizedText,
-                showSyllableRomanization = showSyllableRomanization,
-                prewarmMasks = prewarmMasks,
-            )
-        }
-
-        LyricsAnimationStyle.BRACCATO -> {
-            BraccatoWordAnimation(
-                mainText = mainText,
-                words = words,
-                isActiveLine = isVocalActive,
-                positionProvider = positionProvider,
-                adjustedEndTimeMs = adjustedEndTimeMs,
-                lyricStyle = lyricStyle,
-                lineColor = lineColor,
-                expressiveAccent = expressiveAccent,
-                isBackground = isBackground,
-                focusedAlpha = focusedAlpha,
-                alignment = alignment,
-                textMeasurer = textMeasurer,
-                isPlaying = isPlaying,
-                romanizedWords = romanizedWords,
-                romanizedText = romanizedText,
-                showSyllableRomanization = showSyllableRomanization,
-                prewarmMasks = prewarmMasks,
-            )
-        }
-
-        LyricsAnimationStyle.EXPRESSIVE -> {
-            ExpressiveWordAnimation(
-                useFixedTone = useFixedTone,
-                mainText = mainText,
-                words = words,
-                isActiveLine = isVocalActive,
-                positionProvider = positionProvider,
-                adjustedEndTimeMs = adjustedEndTimeMs,
-                lyricStyle = lyricStyle,
-                lineColor = lineColor,
-                expressiveAccent = expressiveAccent,
-                focusedAlpha = focusedAlpha,
-                alignment = alignment,
-                textMeasurer = textMeasurer,
-                isPlaying = isPlaying,
-                romanizedWords = romanizedWords,
-                romanizedText = romanizedText,
-                showSyllableRomanization = showSyllableRomanization,
-                prewarmMasks = prewarmMasks,
-            )
-        }
-
-        LyricsAnimationStyle.SIMPLE -> {
-            SimpleWordAnimation(
-                mainText = mainText,
-                words = words,
-                isActiveLine = isActiveLine,
-                positionProvider = positionProvider,
-                lyricStyle = lyricStyle,
-                lineColor = lineColor,
-                expressiveAccent = expressiveAccent,
-                focusedAlpha = focusedAlpha,
-                alignment = alignment,
-                textMeasurer = textMeasurer,
-                isPlaying = isPlaying,
-                romanizedWords = romanizedWords,
-                romanizedText = romanizedText,
-                showSyllableRomanization = showSyllableRomanization,
-            )
-        }
-
-        LyricsAnimationStyle.NONE -> {}
-    }
+    // Fork: word highlighting stays a plain karaoke fill. The entrance/emphasis
+    // animations (grow, lift, scale, glow, masks) are dropped for frame rate.
+    if (animationStyle == LyricsAnimationStyle.NONE) return
+    SimpleWordAnimation(
+        mainText = mainText,
+        words = words,
+        isActiveLine = isActiveLine,
+        positionProvider = positionProvider,
+        lyricStyle = lyricStyle,
+        lineColor = lineColor,
+        expressiveAccent = expressiveAccent,
+        focusedAlpha = focusedAlpha,
+        alignment = alignment,
+        textMeasurer = textMeasurer,
+        isPlaying = isPlaying,
+        romanizedWords = romanizedWords,
+        romanizedText = romanizedText,
+        showSyllableRomanization = showSyllableRomanization,
+    )
 }
