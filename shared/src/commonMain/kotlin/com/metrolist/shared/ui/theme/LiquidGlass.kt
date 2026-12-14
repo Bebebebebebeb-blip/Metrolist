@@ -8,7 +8,7 @@ package com.metrolist.shared.ui.theme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -48,8 +48,8 @@ fun Modifier.liquidGlassOverlay(shape: Shape): Modifier {
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
 
-    return drawWithCache(shape, rimTop, rimMid, rimBottom, sheenTop) {
-        val strokePx = with(density) { 1.dp.toPx() }
+    return drawWithContent {
+        val strokePx = 1.dp.toPx()
         val insetSize = Size((size.width - strokePx).coerceAtLeast(0f), (size.height - strokePx).coerceAtLeast(0f))
         val outline = shape.createOutline(insetSize, layoutDirection, density)
         val path =
@@ -74,10 +74,8 @@ fun Modifier.liquidGlassOverlay(shape: Shape): Modifier {
                 endY = size.height,
             )
 
-        onDrawWithContent {
-            drawPath(path, sheenBrush)
-            drawContent()
-            drawPath(path, rimBrush, style = Stroke(width = strokePx))
-        }
+        drawPath(path, sheenBrush)
+        drawContent()
+        drawPath(path, rimBrush, style = Stroke(width = strokePx))
     }
 }
