@@ -86,6 +86,35 @@ import kotlin.math.roundToInt
 internal val LYRICS_LINE_HORIZONTAL_PADDING = 12.dp
 private const val MULTI_SINGER_PADDING_RATIO = 0.10f
 
+/**
+ * Some providers hand out words that all carry the line timing instead of per-word
+ * times. The wiper then treats the last word as active for the whole line and the
+ * fill lights up at once, so spread such words across the span proportionally to
+ * their text length.
+ */
+private fun interpolateEqualStartWords(words: List<WordTimestamp>): List<WordTimestamp> {
+    if (words.size < 2) return words
+    if (words.map { it.startTime }.distinct().size != 1) return words
+    val startSec = words.first().startTime
+    val endSec = words.maxOf { it.endTime }
+    if (endSec <= startSec) return words
+    val weights =
+        words.map { word ->
+            (word.text.length + if (word.hasTrailingSpace) 1 else 0).coerceAtLeast(1)
+        }
+    val total = weights.sum()
+    val span = endSec - startSec
+    var elapsed = 0
+    return words.mapIndexed { index, word ->
+        val wordStart = elapsed
+        elapsed += weights[index]
+        word.copy(
+            startTime = startSec + span * wordStart / total,
+            endTime = if (index == words.lastIndex) endSec else startSec + span * elapsed / total,
+        )
+    }
+}
+
 private fun TextStyle.forDisplayedText(text: String): TextStyle =
     copy(
         fontFeatureSettings = "liga 0",
@@ -805,6 +834,7 @@ internal fun InlineLyricsLine(
         remember(allWords) {
             allWords
                 ?.filter { !it.isBackground && !it.isLineTimed && it.endTime > it.startTime }
+                ?.let(::interpolateEqualStartWords)
                 ?.takeIf { it.isNotEmpty() }
         }
     val bgWords =
@@ -812,6 +842,7 @@ internal fun InlineLyricsLine(
             allWords
                 ?.filter { it.isBackground && !it.isLineTimed && it.endTime > it.startTime }
                 ?.map { it.copy(text = it.text.replace("(", "").replace(")", "")) }
+                ?.let(::interpolateEqualStartWords)
                 ?.takeIf { it.isNotEmpty() }
         }
     val rawBgWordsForText =
