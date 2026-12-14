@@ -21,6 +21,16 @@ val MetrolistShapes =
         extraLarge = RoundedCornerShape(32.dp),
     )
 
+/** Rounder corners for the fork's liquid glass appearance. */
+val MetrolistGlassShapes =
+    Shapes(
+        extraSmall = RoundedCornerShape(20.dp),
+        small = RoundedCornerShape(26.dp),
+        medium = RoundedCornerShape(32.dp),
+        large = RoundedCornerShape(38.dp),
+        extraLarge = RoundedCornerShape(48.dp),
+    )
+
 object ComponentShapes {
     val CardShape = RoundedCornerShape(20.dp)
     val BottomSheetShape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)

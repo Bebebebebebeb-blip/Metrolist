@@ -138,6 +138,12 @@ internal fun SettingsUiRegistryBuilder.registerAppearanceSettings(host: SharedSe
                 enabled = !matugenActive,
             ) { settings.materialYouEnabled = it }
             switch(
+                id = "liquidGlass",
+                title = stringResource(Res.string.appearance_liquid_glass),
+                description = stringResource(Res.string.appearance_liquid_glass_description),
+                checked = settings.liquidGlassEnabled,
+            ) { settings.liquidGlassEnabled = it }
+            switch(
                 id = "uiEnhancements",
                 title = stringResource(Res.string.ui_enhancements),
                 description = stringResource(Res.string.ui_enhancements_description),
