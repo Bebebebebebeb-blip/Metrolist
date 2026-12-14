@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
@@ -92,6 +93,7 @@ import com.metrolist.shared.ui.components.rememberTrackMarquee
 import com.metrolist.shared.ui.haptics.HapticEvent
 import com.metrolist.shared.ui.haptics.rememberMetrolistHaptics
 import com.metrolist.shared.ui.icons.MetrolistIcons
+import com.metrolist.shared.ui.theme.liquidGlassOverlay
 import com.metrolist.shared.ui.theme.rememberReducedMotion
 import com.metrolist.shared.ui.tv.tvFocusHighlight
 import kotlinx.coroutines.launch
@@ -135,7 +137,8 @@ fun ExpressiveMiniPlayer(
     val buttons = settings.expressiveMiniPlayerButtons
     val haptics = rememberMetrolistHaptics()
     val scheme = MaterialTheme.colorScheme
-    val containerColor = scheme.primaryContainer
+    val containerColor =
+        if (settings.liquidGlassEnabled) scheme.primaryContainer.copy(alpha = 0.62f) else scheme.primaryContainer
     val onContainer = scheme.onPrimaryContainer
     val artworkShape = if (settings.expressiveMiniPlayerCookieArtwork) currentSongArtworkShape() else CircleShape
     val marquee = rememberTrackMarquee(song.id, active, 3_000L)
@@ -210,7 +213,9 @@ fun ExpressiveMiniPlayer(
         color = containerColor,
         elevation = 3.dp,
     ) {
-        BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 10.dp, end = 12.dp)) {
+        BoxWithConstraints(
+            Modifier.fillMaxWidth().liquidGlassOverlay(RoundedCornerShape(ExpressiveMiniPlayerCornerRadius)).padding(start = 10.dp, end = 12.dp),
+        ) {
             val controlsMaxWidth = maxWidth * 0.5f
             Row(
                 modifier = Modifier.fillMaxWidth().height(ExpressiveMiniPlayerHeight),
@@ -339,6 +344,7 @@ fun ExpressiveMiniPlayer(
                                         background = scheme.primary,
                                         tint = scheme.onPrimary,
                                         enabled = playbackEnabled,
+                                        prominent = true,
                                         onClick = onTogglePlay,
                                     )
                                 }
@@ -426,15 +432,19 @@ private fun ExpressiveMiniButton(
     background: Color,
     tint: Color,
     enabled: Boolean,
+    prominent: Boolean = false,
     onClick: () -> Unit,
 ) {
+    val glassBackground =
+        if (Settings.shared.liquidGlassEnabled && !prominent) background.copy(alpha = 0.38f) else background
     Box(
         modifier =
             Modifier
                 .size(36.dp)
                 .tvFocusHighlight(CircleShape, scale = 1f)
                 .clip(CircleShape)
-                .background(background)
+                .background(glassBackground)
+                .liquidGlassOverlay(CircleShape)
                 .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
