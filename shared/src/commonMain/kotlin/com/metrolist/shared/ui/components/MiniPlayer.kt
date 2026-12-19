@@ -100,7 +100,6 @@ import com.metrolist.shared.ui.design.expressive.components.ExpressiveMiniPlayer
 import com.metrolist.shared.ui.haptics.rememberMetrolistHaptics
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import com.metrolist.shared.ui.theme.getGradientColors
-import com.metrolist.shared.ui.theme.liquidGlassOverlay
 import com.metrolist.shared.ui.theme.rememberArtworkSeedColor
 import com.metrolist.shared.ui.utils.artworkBlur
 import com.metrolist.shared.ui.utils.supportsNativeBlur
@@ -260,7 +259,12 @@ fun MiniPlayer(
                 color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f),
             ),
     ) {
-        Box(modifier = Modifier.fillMaxSize().liquidGlassOverlay(RoundedCornerShape(cornerRadius))) {
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .background(if (Settings.shared.liquidGlassEnabled) Color.Black.copy(alpha = 0.15f) else Color.Transparent),
+        ) {
             if (useBlur) {
                 if (!supportsNativeBlur()) {
                     BlurredArtworkBackground(

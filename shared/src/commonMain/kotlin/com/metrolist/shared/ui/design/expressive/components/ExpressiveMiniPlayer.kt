@@ -30,7 +30,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
@@ -93,7 +92,6 @@ import com.metrolist.shared.ui.components.rememberTrackMarquee
 import com.metrolist.shared.ui.haptics.HapticEvent
 import com.metrolist.shared.ui.haptics.rememberMetrolistHaptics
 import com.metrolist.shared.ui.icons.MetrolistIcons
-import com.metrolist.shared.ui.theme.liquidGlassOverlay
 import com.metrolist.shared.ui.theme.rememberReducedMotion
 import com.metrolist.shared.ui.tv.tvFocusHighlight
 import kotlinx.coroutines.launch
@@ -214,7 +212,10 @@ fun ExpressiveMiniPlayer(
         elevation = 3.dp,
     ) {
         BoxWithConstraints(
-            Modifier.fillMaxWidth().liquidGlassOverlay(RoundedCornerShape(ExpressiveMiniPlayerCornerRadius)).padding(start = 10.dp, end = 12.dp),
+            Modifier
+                .fillMaxWidth()
+                .background(if (Settings.shared.liquidGlassEnabled) Color.Black.copy(alpha = 0.15f) else Color.Transparent)
+                .padding(start = 10.dp, end = 12.dp),
         ) {
             val controlsMaxWidth = maxWidth * 0.5f
             Row(
@@ -444,7 +445,6 @@ private fun ExpressiveMiniButton(
                 .tvFocusHighlight(CircleShape, scale = 1f)
                 .clip(CircleShape)
                 .background(glassBackground)
-                .liquidGlassOverlay(CircleShape)
                 .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
