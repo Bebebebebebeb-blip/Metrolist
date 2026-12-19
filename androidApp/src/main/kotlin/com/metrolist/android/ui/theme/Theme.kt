@@ -172,10 +172,11 @@ fun MetrolistTheme(
 
     val motionScheme = remember { MotionScheme.expressive() }
     val animatedColorScheme = animateColorScheme(effectiveColorScheme, motionScheme)
-    DisposableEffect(context) {
+    DisposableEffect(context, colorScheme.surface) {
         context.findActivity()?.window?.setBackgroundDrawable(
-            MaterialTheme.colorScheme.surface.toDrawable(),
+            colorScheme.surface.toDrawable(),
         )
+        onDispose { }
     }
 
     CompositionLocalProvider(LocalPlayerDarkThemeColorScheme provides effectivePlayerDarkColorScheme) {
