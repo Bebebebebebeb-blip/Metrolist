@@ -171,7 +171,12 @@ class PlaylistViewModel(
         val metadataRevision = SongMetadataState.revision.value
         val loaded =
             withContext(Dispatchers.Default) {
-                prepareLoadedPlaylist(BlockedContent.filterSongs(songs), BlockedContent.filterSongs(suggestions), options, hasMore)
+                prepareLoadedPlaylist(
+                    BlockedContent.filterSongs(songs),
+                    BlockedContent.filterSongs(suggestions, BlockedContent.feedSnapshot()),
+                    options,
+                    hasMore,
+                )
             }
         // A drag can change the displayed order while the remote item IDs are being cached.
         if (expectedSongs != null && _songs.value !== expectedSongs) return
@@ -499,6 +504,13 @@ class PlaylistViewModel(
         }
     }
 
+    fun isPresentationReady(
+        displayed: PlaylistPresentation,
+        options: PlaylistPresentationOptions,
+    ): Boolean =
+        displayed === _presentation.value && preparedOptions == options && preparedSongs === _songs.value &&
+            !(_page.value?.hasMore == true && options.requiresCompletePlaylist())
+
     fun withPlaybackSongs(
         options: PlaylistPresentationOptions,
         action: suspend (List<SongItem>, PlaylistPage?) -> Unit,
@@ -734,7 +746,7 @@ class PlaylistViewModel(
                         } else if (remoteId != null) {
                             repositoryProvider().addToPlaylist(remoteId, song.id, allowDuplicate = allowDuplicate).getOrThrow()
                         }
-                        if (remoteId != null && _playlistId.value == playlistId) loadPlaylist(playlistId, forceRefresh = true)
+                        if (remoteId != null && _playlistId.value == playlistId) loadPlaylist(playlistId, forceRefresh = playlist == null)
                     }
                     _operationState.value =
                         PlaylistOperationState(
