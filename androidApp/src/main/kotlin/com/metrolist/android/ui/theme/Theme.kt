@@ -28,6 +28,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -174,7 +175,7 @@ fun MetrolistTheme(
     val animatedColorScheme = animateColorScheme(effectiveColorScheme, motionScheme)
     DisposableEffect(context, colorScheme.surface) {
         context.findActivity()?.window?.setBackgroundDrawable(
-            colorScheme.surface.toDrawable(),
+            colorScheme.surface.toArgb().toDrawable(),
         )
         onDispose { }
     }
