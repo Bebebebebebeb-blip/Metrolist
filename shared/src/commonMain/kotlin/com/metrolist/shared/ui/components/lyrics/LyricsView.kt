@@ -104,7 +104,6 @@ import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
@@ -380,54 +379,27 @@ fun LyricsView(
         }
     val isWordByWord =
         remember(lyrics, isLrcSynced, animStyle, Settings.shared.isLyricsRomanizationActive) {
-            isLrcSynced &&
-                animStyle != LyricsAnimationStyle.NONE &&
-                lyrics.any { it.hasAnimatedWordTiming(Settings.shared.isLyricsRomanizationActive) }
+            isWordByWordLyrics(lyrics, isLrcSynced, animStyle, Settings.shared.isLyricsRomanizationActive)
         }
 
     val clockEnabled = isVisible && lyrics.isNotEmpty() && isLrcSynced
-    val deadlines =
-        remember(timelineItems, lyrics, isWordByWord) {
-            if (isWordByWord) emptyList() else buildLineLyricsDeadlines(timelineItems, lyrics)
-        }
-    val deadlinePosition =
-        if (!isWordByWord) {
-            rememberDeadlineLyricsPositionState(
-                positionFlow = positionFlow,
-                deadlines = deadlines,
-                playbackSpeed = playbackSpeed,
-                positionReader = positionReader,
-                isPlaying = isPlaying,
-                songId = currentSongKey,
-                timingOffsetMs = effectiveOffsetMs,
-                isCasting = isCasting,
-                enabled = clockEnabled,
-                isBuffering = isBuffering,
-            )
-        } else {
-            null
-        }
-    val lyricsPositionState =
-        if (deadlinePosition != null) {
-            remember(deadlinePosition, effectiveOffsetMs) {
-                derivedStateOf { lyricsPositionForOffset(deadlinePosition.value.positionMs, effectiveOffsetMs) }
-            }
-        } else {
-            val smoothPosition =
-                rememberSmoothLyricsPositionState(
-                    positionFlow = positionFlow,
-                    playbackSpeed = playbackSpeed,
-                    positionReader = positionReader,
-                    isPlaying = isPlaying,
-                    songId = currentSongKey,
-                    isCasting = isCasting,
-                    isBuffering = isBuffering,
-                    enabled = clockEnabled,
-                )
-            remember(smoothPosition, effectiveOffsetMs) {
-                derivedStateOf { lyricsPositionForOffset(smoothPosition.longValue, effectiveOffsetMs) }
-            }
-        }
+    val viewPosition =
+        rememberLyricsViewPosition(
+            lyrics = lyrics,
+            timelineItems = timelineItems,
+            isWordByWord = isWordByWord,
+            positionFlow = positionFlow,
+            positionReader = positionReader,
+            playbackSpeed = playbackSpeed,
+            isPlaying = isPlaying,
+            songKey = currentSongKey,
+            effectiveOffsetMs = effectiveOffsetMs,
+            isCasting = isCasting,
+            isBuffering = isBuffering,
+            enabled = clockEnabled,
+        )
+    val deadlinePosition = viewPosition.deadlinePosition
+    val lyricsPositionState = viewPosition.position
 
     val stablePositionProvider: () -> Long =
         remember(lyricsPositionState) {
@@ -450,21 +422,12 @@ fun LyricsView(
         }
 
     val hasMultipleSingers =
-        remember(lineAlignments, agents, lyrics, Settings.shared.respectAgentPositioning) {
+        remember(agents, lyrics, Settings.shared.respectAgentPositioning) {
             Settings.shared.respectAgentPositioning &&
-                (
-                    lineAlignments.values.distinct().size > 1 ||
-                        agents.size > 1 ||
-                        lyrics.mapNotNull { it.agent }.distinct().size > 1
-                )
+                (agents.size > 1 || lyrics.mapNotNull { it.agent }.distinct().size > 1)
         }
 
-    val providerTextAlign =
-        when (Settings.shared.lyricsTextPosition.uppercase()) {
-            "LEFT" -> TextAlign.Start
-            "RIGHT" -> TextAlign.End
-            else -> TextAlign.Center
-        }
+    val providerTextAlign = LyricsUtils.textAlignment(Settings.shared.lyricsTextPosition)
 
     val syncSnapshotState =
         remember(
@@ -1582,7 +1545,7 @@ fun LyricsView(
                                                             isInteractive = isInteractive,
                                                             isSelected = selectedIndices.contains(idx),
                                                             isSelectionMode = isSelectionMode,
-                                                            alignment = lineAlignments[idx] ?: TextAlign.Start,
+                                                            alignment = lineAlignments[idx] ?: providerTextAlign,
                                                             hasMultipleSingers = hasMultipleSingers,
                                                             textSizeMultiplier = textSizeMultiplier,
                                                             textColor = textColor,

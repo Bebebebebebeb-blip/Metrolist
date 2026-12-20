@@ -96,9 +96,9 @@ import com.metrolist.shared.constants.WideNavigationRailExpandedWidth
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.drag_to_reorder_x
 import com.metrolist.shared.generated.resources.expand_sidebar
+import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.ui.haptics.HapticEvent
 import com.metrolist.shared.ui.haptics.rememberMetrolistHaptics
-import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import com.metrolist.shared.ui.theme.liquidGlassOverlay
 import com.metrolist.shared.ui.utils.DragScrollableColumn
@@ -201,7 +201,7 @@ fun currentAdaptiveLayout(
     return calculateAdaptiveLayout(
         formFactor = formFactor,
         windowSizeClass = adaptiveInfo.windowSizeClass,
-        isTabletop = adaptiveInfo.windowPosture.isTabletop,
+        isTabletop = currentWindowPosture().isTabletop,
         forceBottomNavBar = forceBottomNavBar,
         slimNavBar = slimNavBar,
     )
@@ -410,7 +410,7 @@ fun <T> AdaptiveNavigationScaffold(
                         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface, content = content)
                     }
                     if (floatingBar) {
-                        // Keep reporting zero height after the exit removes the animated bar.
+                        // Report zero height while the bar is hidden.
                         Box(
                             modifier =
                                 Modifier.align(Alignment.BottomCenter).onSizeChanged { size ->
