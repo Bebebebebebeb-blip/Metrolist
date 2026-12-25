@@ -38,6 +38,8 @@ Use a connected device or booted emulator running Android 7 or later. Releases u
 
 Debug APKs include unshrunk code and debugging dependencies, so compare release APKs when measuring shipped size. Incremental ZIP packaging can retain unused bytes; delete the APK output directory and package again before comparing sizes.
 
+`assembleStandardOptimized` builds minified release code under the debug `.debug` application ID with debug signing, so a fork without release signing secrets can produce an optimized APK that updates the debug install. Dispatch `build-android.yml` with variant `optimized` to build it in CI.
+
 ### Desktop
 
 ```bash

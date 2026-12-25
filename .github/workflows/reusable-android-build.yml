@@ -113,7 +113,7 @@ jobs:
           LYPRIO_HMAC_KEY: ${{ secrets.LYPRIO_HMAC_KEY }}
         run: |
           set -euo pipefail
-          if [[ "$BUILD_VARIANT" != "debug" && "$BUILD_VARIANT" != "release" && "$BUILD_VARIANT" != "foss" ]]; then
+          if [[ "$BUILD_VARIANT" != "debug" && "$BUILD_VARIANT" != "optimized" && "$BUILD_VARIANT" != "release" && "$BUILD_VARIANT" != "foss" ]]; then
             echo "Unsupported Android variant: $BUILD_VARIANT" >&2
             exit 1
           fi
@@ -172,7 +172,7 @@ jobs:
         run: android --sdk="$ANDROID_HOME" --no-metrics sdk install platform-tools < <(yes)
 
       - name: Prepare Android signing
-        if: inputs.variant != 'debug'
+        if: inputs.variant == 'release' || inputs.variant == 'foss'
         id: signing
         uses: ./.github/actions/prepare-android-signing
         env:
@@ -182,7 +182,7 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
 
       - name: Require Android signing
-        if: inputs.variant != 'debug' && inputs.require-signing && steps.signing.outputs.signing_available != 'true'
+        if: (inputs.variant == 'release' || inputs.variant == 'foss') && inputs.require-signing && steps.signing.outputs.signing_available != 'true'
         shell: bash
         run: |
           echo "Android release signing credentials are required" >&2
@@ -191,14 +191,14 @@ jobs:
       # Fork: keep the debug signing key stable across CI runs so debug APKs
       # install as updates over each other instead of needing an uninstall.
       - name: Cache stable debug keystore
-        if: inputs.variant == 'debug'
+        if: inputs.variant == 'debug' || inputs.variant == 'optimized'
         uses: actions/cache@v4
         with:
           path: ~/.android/debug.keystore
           key: debug-keystore-v1
 
       - name: Generate stable debug keystore if missing
-        if: inputs.variant == 'debug'
+        if: inputs.variant == 'debug' || inputs.variant == 'optimized'
         shell: bash
         run: |
           if [ ! -f ~/.android/debug.keystore ]; then
@@ -229,6 +229,7 @@ jobs:
           # Each distribution variant is one Gradle variant of the store flavor and its build type.
           case "$BUILD_VARIANT" in
             debug) gradle_variant=standardDebug; apk_subdir=standard/debug ;;
+            optimized) gradle_variant=standardOptimized; apk_subdir=standard/optimized ;;
             release) gradle_variant=standardRelease; apk_subdir=standard/release ;;
             foss) gradle_variant=fossRelease; apk_subdir=foss/release ;;
             *)

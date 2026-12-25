@@ -227,7 +227,11 @@ val bundledLanguageTags =
 
 sentry {
     // The plugin starts telemetry for the whole build when it configures standardRelease.
-    telemetry.set(gradle.startParameter.taskNames.none { it.contains("foss", ignoreCase = true) })
+    telemetry.set(
+        gradle.startParameter.taskNames.none {
+            it.contains("foss", ignoreCase = true) || it.contains("optimized", ignoreCase = true)
+        },
+    )
     includeProguardMapping.set(true)
     includeSourceContext.set(sentryAuthToken.isPresent)
     autoUploadSourceContext.set(sentryAuthToken.isPresent)
@@ -243,7 +247,7 @@ sentry {
     autoInstallation {
         enabled.set(false)
     }
-    ignoredBuildTypes.set(setOf("debug", "benchmark"))
+    ignoredBuildTypes.set(setOf("debug", "benchmark", "optimized"))
     // The foss flavor ships without Sentry, so it is ignored by flavor rather than by build type.
     ignoredFlavors.set(setOf("foss"))
     if (!includeCrashReporting) ignoredBuildTypes.add("release")
@@ -342,6 +346,15 @@ android {
             isProfileable = true
             matchingFallbacks += "release"
         }
+        // Release-equivalent build under the debug package id and signing key, for forks without release signing secrets.
+        create("optimized") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            applicationIdSuffix = ".debug"
+            isDebuggable = false
+            manifestPlaceholders["appLabel"] = "Metrolist tap"
+            matchingFallbacks += "release"
+        }
         debug {
             applicationIdSuffix = ".debug"
             manifestPlaceholders["appLabel"] = "Metrolist tap"
@@ -433,8 +446,8 @@ val composeStringsResource =
 
 androidComponents {
     beforeVariants { variantBuilder ->
-        // The foss flavor is distributed as one release APK. Its debug and benchmark variants stay
-        // disabled so a build tree only ever holds that one FOSS APK; with them enabled, assembleDebug
+        // The foss flavor is distributed as one release APK. Its debug, benchmark and optimized variants
+        // stay disabled so a build tree only ever holds that one FOSS APK; with them enabled, assembleDebug
         // and assemble would drop extra FOSS APKs next to it.
         if (variantBuilder.flavorName == "foss" && variantBuilder.buildType != "release") {
             variantBuilder.enable = false
@@ -449,7 +462,9 @@ androidComponents {
         if (variant.flavorName == "standard" && variant.buildType != "debug") {
             val kotlinSources =
                 checkNotNull(variant.sources.kotlin) { "Kotlin sources are not registered for ${variant.name}" }
-            kotlinSources.addStaticSourceDirectory(if (includeCrashReporting) "src/sentry/kotlin" else "src/debug/kotlin")
+            kotlinSources.addStaticSourceDirectory(
+                if (includeCrashReporting && variant.buildType != "optimized") "src/sentry/kotlin" else "src/debug/kotlin",
+            )
         }
         val variantName = variant.name.replaceFirstChar(Char::uppercaseChar)
         val verification =
@@ -469,6 +484,7 @@ androidComponents {
 
 // BuildType.initWith does not inherit variant-specific dependencies.
 configurations["benchmarkImplementation"].extendsFrom(configurations["releaseImplementation"])
+configurations["optimizedImplementation"].extendsFrom(configurations["releaseImplementation"])
 
 configurations
     .matching {
@@ -477,6 +493,7 @@ configurations
                 "standardDebugRuntimeClasspath",
                 "standardReleaseRuntimeClasspath",
                 "standardBenchmarkRuntimeClasspath",
+                "standardOptimizedRuntimeClasspath",
                 "fossReleaseRuntimeClasspath",
             )
     }.configureEach {
