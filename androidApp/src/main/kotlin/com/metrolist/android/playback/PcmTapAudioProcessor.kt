@@ -122,17 +122,18 @@ internal class PcmTapAudioProcessor(
             debugLog("queueInput() first call, remaining=${inputBuffer.remaining()} bytes")
         }
 
-        // Duplicate the data for tapping without disturbing the buffer
-        // that still needs to pass downstream untouched.
-        val tapCopy = ByteArray(inputBuffer.remaining())
-        inputBuffer.duplicate().get(tapCopy)
-        if (!Server.queue.offer(tapCopy)) {
-            // Queue is full - the reader (nc/cava) isn't keeping up in
-            // real time. Drop the OLDEST buffered chunk instead of this
-            // new one, so the visualizer tracks the current moment
-            // instead of accumulating a growing, self-sustaining delay.
-            Server.queue.poll()
-            Server.queue.offer(tapCopy)
+        // Duplicate the data only while a consumer is connected; with no client the tap is pure GC churn.
+        if (Server.clientConnected.get()) {
+            val tapCopy = ByteArray(inputBuffer.remaining())
+            inputBuffer.duplicate().get(tapCopy)
+            if (!Server.queue.offer(tapCopy)) {
+                // Queue is full - the reader (nc/cava) isn't keeping up in
+                // real time. Drop the OLDEST buffered chunk instead of this
+                // new one, so the visualizer tracks the current moment
+                // instead of accumulating a growing, self-sustaining delay.
+                Server.queue.poll()
+                Server.queue.offer(tapCopy)
+            }
         }
 
         // A separate cursor keeps upstream from reusing the PCM until downstream drains this view.

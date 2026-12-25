@@ -251,7 +251,8 @@ private fun DesktopMiniPlayerProgress(
             isPlaying = isPlaying,
             enabled = enabled && !isLive && duration > 0,
             showThumb = !isLive,
-            animate = active,
+            // The compact bar stays on screen while browsing; a moving wave redraws the whole window every frame.
+            animate = false,
             bufferedFraction = if (isLive) 1f else buffered,
             modifier =
                 Modifier.weight(1f).then(
